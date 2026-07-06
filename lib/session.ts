@@ -1,0 +1,53 @@
+import type { BaseAnalysis } from "./csv";
+import type { CoachRec } from "./coach";
+import type { ResearchContext } from "./research-context";
+import type { PresentationBlueprint } from "./blueprint";
+import type { NarrationReview } from "./review";
+import type { SpeakerNotes } from "./speaker-notes";
+
+// The subset of session state that can be serialized to localStorage.
+// Derived values (allPivots, findings) are excluded — they are recomputed
+// from these stored fields.
+// PDF images are NOT stored — only the extracted text/metadata from NarrationReview.
+export interface SessionStorable {
+  base: BaseAnalysis | null;
+  fileName: string;
+  causeColumns: string[];
+  resultColumns: string[];
+  selectedIds: string[];
+  recommendedOrder: string[];              // ordered finding IDs from coach stage
+  coachRec: CoachRec | null;              // raw AI recommendation (cached)
+  researchContext: ResearchContext;
+  blueprint: PresentationBlueprint | null; // Stage 4 blueprint (cached)
+  review: NarrationReview | null;          // Stage 5 review (cached)
+  speakerNotes: SpeakerNotes | null;       // Stage 6 speaker notes (cached)
+}
+
+const STORAGE_KEY = "survey-session-v7";
+
+export function loadStoredSession(): SessionStorable | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SessionStorable;
+  } catch {
+    return null;
+  }
+}
+
+export function storeSession(state: SessionStorable): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage unavailable (private browsing, quota exceeded)
+  }
+}
+
+export function clearStoredSession(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
+}
