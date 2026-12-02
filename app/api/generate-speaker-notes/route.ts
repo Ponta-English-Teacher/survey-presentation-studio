@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
+import { createOpenAIClient, guardAiRequest } from "@/lib/ai-guard";
 import type { ResearchContext } from "@/lib/research-context";
 import { formatContextForPrompt } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
 import type { NarrationReview } from "@/lib/review";
 import type { SpeakerNotes } from "@/lib/speaker-notes";
 
-const client = new OpenAI();
+const client = createOpenAIClient();
 
 // ── Request shape ─────────────────────────────────────────────────────────────
 
@@ -179,6 +180,9 @@ function buildPrompt(req: SpeakerNotesRequest): string {
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
+  const refused = guardAiRequest(request, 1000000);
+  if (refused) return refused;
+
   if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json(
       { error: "AI is not configured. Add OPENAI_API_KEY to .env.local." },

@@ -8,3 +8,6 @@ build
 .vercel
 .next
 *.swp
+
+# build cache
+*.tsbuildinfo
