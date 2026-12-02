@@ -34,6 +34,11 @@ export interface ResearchContext {
   aiEmphasis: AIEmphasis;
   audience: Audience;
   studentLevel: StudentLevel;
+  /** What the survey is about, e.g. "Students' spending habits". */
+  topic?: string;
+  /** The question the presentation tries to answer. */
+  researchQuestion?: string;
+  /** Optional expected answer to the research question. */
   hypothesis: string;
 }
 
@@ -45,6 +50,8 @@ export const DEFAULT_RESEARCH_CONTEXT: ResearchContext = {
   aiEmphasis: "balanced",
   audience: "classmates",
   studentLevel: "beginner",
+  topic: "",
+  researchQuestion: "",
   hypothesis: "",
 };
 
@@ -143,10 +150,15 @@ export function formatContextForPrompt(ctx: ResearchContext): string {
   const lines: string[] = [];
 
   // ── RESEARCH MISSION (hypothesis always comes first) ─────────────────────
-  if (ctx.hypothesis.trim()) {
+  const topic = ctx.topic?.trim() ?? "";
+  const question = ctx.researchQuestion?.trim() ?? "";
+  const hypothesis = ctx.hypothesis.trim();
+  if (topic || question || hypothesis) {
     lines.push("=== RESEARCH MISSION ===");
     lines.push("");
-    lines.push(`Research question: "${ctx.hypothesis.trim()}"`);
+    if (topic) lines.push(`Research topic: "${topic}"`);
+    if (question) lines.push(`Research question: "${question}"`);
+    if (hypothesis) lines.push(`${question ? "Hypothesis" : "Research question / hypothesis"}: "${hypothesis}"`);
     lines.push("");
     lines.push(
       "This research question is your FIRST PRIORITY. Before analyzing any finding, ask:"

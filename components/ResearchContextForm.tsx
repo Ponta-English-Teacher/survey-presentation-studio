@@ -119,8 +119,7 @@ export default function ResearchContextForm({ context, onChange }: Props) {
       : `${context.aiTasks.length} AI tasks`;
   const levelLabel =
     LEVEL_OPTIONS.find((o) => o.value === context.studentLevel)?.label ?? "";
-  const hypothesisSuffix = context.hypothesis.trim() ? " · Has hypothesis" : "";
-  const summary = `${settingLabel} · ${taskLabel} · ${levelLabel}${hypothesisSuffix}`;
+  const summary = `${settingLabel} · ${taskLabel} · ${levelLabel}`;
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
@@ -130,7 +129,7 @@ export default function ResearchContextForm({ context, onChange }: Props) {
         onClick={() => setOpen((v) => !v)}
       >
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-gray-800">AI Configuration</p>
+          <p className="text-sm font-semibold text-gray-800">AI Coach settings</p>
           {!open && (
             <p className="text-xs text-gray-400 mt-0.5 truncate">{summary}</p>
           )}
@@ -253,26 +252,6 @@ export default function ResearchContextForm({ context, onChange }: Props) {
             </div>
           </section>
 
-          {/* 6. Research Question / Hypothesis */}
-          <section className="space-y-2">
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-              6. Research Question / Hypothesis{" "}
-              <span className="font-normal normal-case tracking-normal text-gray-300">
-                — optional
-              </span>
-            </p>
-            <textarea
-              rows={3}
-              value={context.hypothesis}
-              onChange={(e) => set("hypothesis", e.target.value)}
-              placeholder="e.g. Students who have a part-time job spend more money per month than those who do not."
-              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-800 placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none leading-relaxed"
-            />
-            <p className="text-xs text-gray-400 leading-relaxed">
-              When provided, the AI will evaluate every finding against this question
-              and explicitly say whether the data appears to support it.
-            </p>
-          </section>
         </div>
       )}
     </div>

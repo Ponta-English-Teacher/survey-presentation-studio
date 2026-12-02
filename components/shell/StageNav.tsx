@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { useSession } from "@/components/shell/SessionProvider";
 
 const STAGES = [
-  { n: 1, label: "Upload & Setup", href: "/" },
-  { n: 2, label: "Findings",       href: "/findings" },
+  { n: 1, label: "Research Setup", href: "/" },
+  { n: 2, label: "Data Explorer",  href: "/findings" },
   { n: 3, label: "AI Coach",       href: "/coach" },
   { n: 4, label: "Presentation",   href: "/builder" },
   { n: 5, label: "Review",         href: "/review" },

@@ -4,6 +4,8 @@ import type { ResearchContext } from "./research-context";
 import type { PresentationBlueprint } from "./blueprint";
 import type { NarrationReview } from "./review";
 import type { SpeakerNotes } from "./speaker-notes";
+import type { OverrideMap } from "./engine/types";
+import type { SelectedFinding } from "./explorer/findings";
 
 // The subset of session state that can be serialized to localStorage.
 // Derived values (allPivots, findings) are excluded — they are recomputed
@@ -21,6 +23,9 @@ export interface SessionStorable {
   blueprint: PresentationBlueprint | null; // Stage 4 blueprint (cached)
   review: NarrationReview | null;          // Stage 5 review (cached)
   speakerNotes: SpeakerNotes | null;       // Stage 6 speaker notes (cached)
+  // Phase 2 — analysis engine
+  overrides?: OverrideMap;                 // manual question-type corrections
+  selectedFindings?: SelectedFinding[];    // Data Explorer selections, in presentation order
 }
 
 const STORAGE_KEY = "survey-session-v7";

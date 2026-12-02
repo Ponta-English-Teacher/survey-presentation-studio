@@ -21,6 +21,10 @@ import { DEFAULT_RESEARCH_CONTEXT } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
 import type { NarrationReview } from "@/lib/review";
 import type { SpeakerNotes } from "@/lib/speaker-notes";
+import { buildDataset, describeSurvey } from "@/lib/engine";
+import type { OverrideMap, QuestionOverride, SurveyDataset, SurveyProfile } from "@/lib/engine";
+import type { FindingRef, SelectedFinding } from "@/lib/explorer/findings";
+import { buildFinding, findingId, moveFinding as moveInList, refreshFindings } from "@/lib/explorer/findings";
 import {
   clearStoredSession,
   loadStoredSession,
@@ -36,7 +40,14 @@ export interface SessionContextValue {
   causeColumns: string[];
   resultColumns: string[];
 
-  // Derived — recomputed from core data
+  // Analysis engine (Phase 2) — derived from base + overrides
+  overrides: OverrideMap;
+  dataset: SurveyDataset | null;
+  profile: SurveyProfile | null;
+  /** Data Explorer selections in presentation order, with evidence recomputed from the current data. */
+  selectedFindings: SelectedFinding[];
+
+  // Derived — recomputed from core data (legacy findings, used by the current AI Coach)
   allPivots: PivotTable[];
   findings: PresentationFinding[];
 
@@ -63,6 +74,11 @@ export interface SessionContextValue {
   setBase: (base: BaseAnalysis, fileName: string) => void;
   setCauseColumns: (cols: string[]) => void;
   setResultColumns: (cols: string[]) => void;
+  /** Sets (or with null, clears) the manual correction for one question. */
+  setOverride: (header: string, override: QuestionOverride | null) => void;
+  addFinding: (ref: FindingRef) => void;
+  removeFinding: (id: string) => void;
+  moveFinding: (id: string, delta: -1 | 1) => void;
   toggleSelected: (id: string) => void;
   setCoachRec: (rec: CoachRec) => void;
   setRecommendedOrder: (ids: string[]) => void;
@@ -99,6 +115,8 @@ export default function SessionProvider({
   const [blueprint, setBlueprintState] = useState<PresentationBlueprint | null>(null);
   const [review, setReviewState] = useState<NarrationReview | null>(null);
   const [speakerNotes, setSpeakerNotesState] = useState<SpeakerNotes | null>(null);
+  const [overrides, setOverrides] = useState<OverrideMap>({});
+  const [findingList, setFindingList] = useState<SelectedFinding[]>([]);
 
   // Rehydrate from localStorage on first mount
   useEffect(() => {
@@ -115,7 +133,25 @@ export default function SessionProvider({
     if (stored.blueprint) setBlueprintState(stored.blueprint);
     if (stored.review) setReviewState(stored.review);
     if (stored.speakerNotes) setSpeakerNotesState(stored.speakerNotes);
+    if (stored.overrides) setOverrides(stored.overrides);
+    if (stored.selectedFindings?.length) setFindingList(stored.selectedFindings);
   }, []);
+
+  // Analysis engine: every column becomes a question; manual corrections applied.
+  const dataset = useMemo<SurveyDataset | null>(
+    () => (base ? buildDataset(base.headers, base.rows, overrides) : null),
+    [base, overrides]
+  );
+  const profile = useMemo<SurveyProfile | null>(
+    () => (dataset ? describeSurvey(dataset) : null),
+    [dataset]
+  );
+  // Evidence is always recalculated from the current data, so it stays exact
+  // after a question type is corrected.
+  const selectedFindings = useMemo<SelectedFinding[]>(
+    () => (dataset ? refreshFindings(dataset, findingList) : findingList),
+    [dataset, findingList]
+  );
 
   // Persist whenever storable state changes
   useEffect(() => {
@@ -132,8 +168,10 @@ export default function SessionProvider({
       blueprint,
       review,
       speakerNotes,
+      overrides,
+      selectedFindings,
     });
-  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes]);
+  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings]);
 
   // Derived values
   const allPivots = useMemo<PivotTable[]>(() => {
@@ -159,6 +197,34 @@ export default function SessionProvider({
     setBlueprintState(null);
     setReviewState(null);
     setSpeakerNotesState(null);
+    setOverrides({});
+    setFindingList([]);
+  }, []);
+
+  const setOverride = useCallback((header: string, override: QuestionOverride | null) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      if (override) next[header] = override;
+      else delete next[header];
+      return next;
+    });
+  }, []);
+
+  const addFinding = useCallback(
+    (ref: FindingRef) => {
+      if (!dataset) return;
+      const id = findingId(ref);
+      setFindingList((prev) => (prev.some((f) => f.id === id) ? prev : [...prev, buildFinding(dataset, ref)]));
+    },
+    [dataset]
+  );
+
+  const removeFinding = useCallback((id: string) => {
+    setFindingList((prev) => prev.filter((f) => f.id !== id));
+  }, []);
+
+  const moveFinding = useCallback((id: string, delta: -1 | 1) => {
+    setFindingList((prev) => moveInList(prev, id, delta));
   }, []);
 
   const setCauseColumns = useCallback((cols: string[]) => {
@@ -236,6 +302,8 @@ export default function SessionProvider({
     setBlueprintState(null);
     setReviewState(null);
     setSpeakerNotesState(null);
+    setOverrides({});
+    setFindingList([]);
     clearStoredSession();
   }, []);
 
@@ -244,6 +312,10 @@ export default function SessionProvider({
     fileName,
     causeColumns,
     resultColumns,
+    overrides,
+    dataset,
+    profile,
+    selectedFindings,
     allPivots,
     findings,
     selectedIds,
@@ -256,6 +328,10 @@ export default function SessionProvider({
     setBase,
     setCauseColumns,
     setResultColumns,
+    setOverride,
+    addFinding,
+    removeFinding,
+    moveFinding,
     toggleSelected,
     setCoachRec,
     setRecommendedOrder,
