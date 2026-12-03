@@ -24,6 +24,22 @@ export function createOpenAIClient(): OpenAI {
   return new OpenAI({ maxRetries: 0 });
 }
 
+/**
+ * A client that is only created when a route first uses it. Creating the
+ * OpenAI client throws when OPENAI_API_KEY is missing, so creating it at
+ * module load broke `next build` on machines without a key.
+ */
+export function lazyOpenAIClient(): OpenAI {
+  let real: OpenAI | null = null;
+  return new Proxy({} as OpenAI, {
+    get(_target, prop) {
+      real ??= createOpenAIClient();
+      const value = Reflect.get(real, prop, real);
+      return typeof value === "function" ? value.bind(real) : value;
+    },
+  });
+}
+
 const WINDOW_MS = 60 * 60 * 1000;
 const hits = new Map<string, number[]>();
 

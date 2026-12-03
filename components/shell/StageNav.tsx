@@ -4,27 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/shell/SessionProvider";
 
+// The required workflow has four stages. The legacy Review and Notes pages
+// still exist (not deleted) but are no longer part of the navigation.
 const STAGES = [
   { n: 1, label: "Research Setup", href: "/" },
-  { n: 2, label: "Data Explorer",  href: "/findings" },
-  { n: 3, label: "AI Coach",       href: "/coach" },
-  { n: 4, label: "Presentation",   href: "/builder" },
-  { n: 5, label: "Review",         href: "/review" },
-  { n: 6, label: "Notes",          href: "/notes" },
+  { n: 2, label: "Data Explorer", href: "/findings" },
+  { n: 3, label: "AI Presentation Coach", href: "/coach" },
+  { n: 4, label: "Presentation Builder", href: "/builder" },
 ] as const;
 
-function stageAvailable(
-  href: string,
-  session: ReturnType<typeof useSession>
-): boolean {
-  const { base, recommendedOrder, blueprint, review } = session;
+function stageAvailable(href: string, session: ReturnType<typeof useSession>): boolean {
   if (href === "/") return true;
-  if (!base) return false;
-  if (href === "/findings" || href === "/coach") return true;
-  if (href === "/builder") return recommendedOrder.length > 0;
-  if (href === "/review") return blueprint !== null;
-  if (href === "/notes") return review !== null;
-  return false;
+  return session.base !== null;
 }
 
 export default function StageNav() {

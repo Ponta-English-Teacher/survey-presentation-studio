@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
-import { createOpenAIClient, guardAiRequest } from "@/lib/ai-guard";
+import { guardAiRequest, lazyOpenAIClient } from "@/lib/ai-guard";
 import type { ResearchContext } from "@/lib/research-context";
 import { formatContextForPrompt } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
 import type { NarrationReview } from "@/lib/review";
 import type { SpeakerNotes } from "@/lib/speaker-notes";
 
-const client = createOpenAIClient();
+const client = lazyOpenAIClient(); // created on first use, so builds work without a key
 
 // ── Request shape ─────────────────────────────────────────────────────────────
 

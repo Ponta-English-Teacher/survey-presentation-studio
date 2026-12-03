@@ -16,6 +16,8 @@ import {
 import type { PresentationFinding } from "@/lib/findings";
 import { discoverFindings } from "@/lib/findings";
 import type { CoachRec } from "@/lib/coach";
+import type { CoachAdvice } from "@/lib/presentation-coach/types";
+import type { PresentationPlan } from "@/lib/presentation-builder/types";
 import type { ResearchContext } from "@/lib/research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
@@ -54,7 +56,12 @@ export interface SessionContextValue {
   // Stage 1 — manual finding selection (used on /findings page)
   selectedIds: Set<string>;
 
-  // Coach stage — AI recommendation + ordered selection
+  /** AI Presentation Coach advice (Phase 3), kept until the student asks again. */
+  coachAdvice: CoachAdvice | null;
+  /** Presentation Builder plan (Phase 4): slides, chosen talking points and the student's comments. */
+  presentationPlan: PresentationPlan | null;
+
+  // Legacy coach state — still read by the old Builder/Review/Notes until Phase 4
   coachRec: CoachRec | null;
   recommendedOrder: string[];   // ordered finding IDs; authoritative for Stage 2+
 
@@ -79,6 +86,10 @@ export interface SessionContextValue {
   addFinding: (ref: FindingRef) => void;
   removeFinding: (id: string) => void;
   moveFinding: (id: string, delta: -1 | 1) => void;
+  /** Replaces the selected findings with these, in this order (existing evidence is reused). */
+  setFindingOrder: (refs: FindingRef[]) => void;
+  setCoachAdvice: (advice: CoachAdvice | null) => void;
+  setPresentationPlan: (plan: PresentationPlan | null) => void;
   toggleSelected: (id: string) => void;
   setCoachRec: (rec: CoachRec) => void;
   setRecommendedOrder: (ids: string[]) => void;
@@ -117,6 +128,8 @@ export default function SessionProvider({
   const [speakerNotes, setSpeakerNotesState] = useState<SpeakerNotes | null>(null);
   const [overrides, setOverrides] = useState<OverrideMap>({});
   const [findingList, setFindingList] = useState<SelectedFinding[]>([]);
+  const [coachAdvice, setCoachAdviceState] = useState<CoachAdvice | null>(null);
+  const [presentationPlan, setPresentationPlanState] = useState<PresentationPlan | null>(null);
 
   // Rehydrate from localStorage on first mount
   useEffect(() => {
@@ -135,6 +148,8 @@ export default function SessionProvider({
     if (stored.speakerNotes) setSpeakerNotesState(stored.speakerNotes);
     if (stored.overrides) setOverrides(stored.overrides);
     if (stored.selectedFindings?.length) setFindingList(stored.selectedFindings);
+    if (stored.coachAdvice) setCoachAdviceState(stored.coachAdvice);
+    if (stored.presentationPlan) setPresentationPlanState(stored.presentationPlan);
   }, []);
 
   // Analysis engine: every column becomes a question; manual corrections applied.
@@ -170,8 +185,10 @@ export default function SessionProvider({
       speakerNotes,
       overrides,
       selectedFindings,
+      coachAdvice,
+      presentationPlan,
     });
-  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings]);
+  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, coachAdvice, presentationPlan]);
 
   // Derived values
   const allPivots = useMemo<PivotTable[]>(() => {
@@ -199,6 +216,8 @@ export default function SessionProvider({
     setSpeakerNotesState(null);
     setOverrides({});
     setFindingList([]);
+    setCoachAdviceState(null);
+    setPresentationPlanState(null);
   }, []);
 
   const setOverride = useCallback((header: string, override: QuestionOverride | null) => {
@@ -225,6 +244,25 @@ export default function SessionProvider({
 
   const moveFinding = useCallback((id: string, delta: -1 | 1) => {
     setFindingList((prev) => moveInList(prev, id, delta));
+  }, []);
+
+  const setFindingOrder = useCallback(
+    (refs: FindingRef[]) => {
+      if (!dataset) return;
+      setFindingList((prev) => {
+        const byId = new Map(prev.map((f) => [f.id, f]));
+        return refs.map((ref) => byId.get(findingId(ref)) ?? buildFinding(dataset, ref));
+      });
+    },
+    [dataset]
+  );
+
+  const setCoachAdvice = useCallback((advice: CoachAdvice | null) => {
+    setCoachAdviceState(advice);
+  }, []);
+
+  const setPresentationPlan = useCallback((plan: PresentationPlan | null) => {
+    setPresentationPlanState(plan);
   }, []);
 
   const setCauseColumns = useCallback((cols: string[]) => {
@@ -304,6 +342,8 @@ export default function SessionProvider({
     setSpeakerNotesState(null);
     setOverrides({});
     setFindingList([]);
+    setCoachAdviceState(null);
+    setPresentationPlanState(null);
     clearStoredSession();
   }, []);
 
@@ -316,6 +356,8 @@ export default function SessionProvider({
     dataset,
     profile,
     selectedFindings,
+    coachAdvice,
+    presentationPlan,
     allPivots,
     findings,
     selectedIds,
@@ -332,6 +374,9 @@ export default function SessionProvider({
     addFinding,
     removeFinding,
     moveFinding,
+    setFindingOrder,
+    setCoachAdvice,
+    setPresentationPlan,
     toggleSelected,
     setCoachRec,
     setRecommendedOrder,
