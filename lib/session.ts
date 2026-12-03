@@ -6,8 +6,7 @@ import type { NarrationReview } from "./review";
 import type { SpeakerNotes } from "./speaker-notes";
 import type { OverrideMap } from "./engine/types";
 import type { SelectedFinding } from "./explorer/findings";
-import type { CoachAdvice } from "./presentation-coach/types";
-import type { PresentationPlan } from "./presentation-builder/types";
+import type { AdviceResult } from "./advice/types";
 
 // The subset of session state that can be serialized to localStorage.
 // Derived values (allPivots, findings) are excluded — they are recomputed
@@ -28,10 +27,8 @@ export interface SessionStorable {
   // Phase 2 — analysis engine
   overrides?: OverrideMap;                 // manual question-type corrections
   selectedFindings?: SelectedFinding[];    // Data Explorer selections, in presentation order
-  // Phase 3 — AI Presentation Coach
-  coachAdvice?: CoachAdvice | null;
-  // Phase 4 — Presentation Builder
-  presentationPlan?: PresentationPlan | null;
+  // AI Presentation Advice (whole survey)
+  advice?: AdviceResult | null;
 }
 
 const STORAGE_KEY = "survey-session-v7";

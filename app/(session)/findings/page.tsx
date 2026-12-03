@@ -3,12 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSession } from "@/components/shell/SessionProvider";
-import { CompareTab, IndividualResultsTab, SelectedFindingsTab } from "@/components/explorer/ExplorerTabs";
+import { CompareTab, IndividualResultsTab } from "@/components/explorer/ExplorerTabs";
 
-type Tab = "individual" | "compare" | "selected";
+type Tab = "individual" | "compare";
 
 export default function DataExplorerPage() {
-  const { dataset, profile, selectedFindings, addFinding, removeFinding, moveFinding } = useSession();
+  const { dataset, profile } = useSession();
   const [tab, setTab] = useState<Tab>("individual");
 
   if (!dataset || !profile) {
@@ -25,20 +25,24 @@ export default function DataExplorerPage() {
   }
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "individual", label: "Individual Results" },
-    { id: "compare", label: "Compare Questions (optional)" },
-    { id: "selected", label: `Selected Findings (${selectedFindings.length})` },
+    { id: "individual", label: "All results" },
+    { id: "compare", label: "Compare two questions (optional)" },
   ];
 
   return (
     <main className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-10 space-y-6">
-        <header className="space-y-1">
-          <h1 className="text-2xl font-bold text-gray-900">Data Explorer</h1>
-          <p className="text-gray-500 text-sm">
-            {profile.respondents} respondents · {profile.questions.filter((q) => q.question.type !== "metadata").length}{" "}
-            questions. Look at the results for each question, choose what to present, and compare groups if you wish.
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold text-gray-900">Data Explorer</h1>
+            <p className="text-gray-500 text-sm">
+              {profile.respondents} respondents · {profile.questions.filter((q) => q.question.type !== "metadata").length} questions. Look at
+              your results and copy the graphs you like.
+            </p>
+          </div>
+          <Link href="/coach" className="text-sm font-semibold px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+            Get AI presentation advice →
+          </Link>
         </header>
 
         <div role="tablist" className="flex gap-1 border-b border-gray-200 overflow-x-auto">
@@ -58,15 +62,15 @@ export default function DataExplorerPage() {
         </div>
 
         <div role="tabpanel">
-          {tab === "individual" && (
-            <IndividualResultsTab profile={profile} selected={selectedFindings} onAdd={addFinding} onRemove={removeFinding} />
-          )}
-          {tab === "compare" && (
-            <CompareTab dataset={dataset} selected={selectedFindings} onAdd={addFinding} onRemove={removeFinding} />
-          )}
-          {tab === "selected" && (
-            <SelectedFindingsTab selected={selectedFindings} onRemove={removeFinding} onMove={moveFinding} />
-          )}
+          {tab === "individual" && <IndividualResultsTab profile={profile} />}
+          {tab === "compare" && <CompareTab dataset={dataset} />}
+        </div>
+
+        <div className="border-t border-gray-200 pt-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-600">Next: let the AI read your whole survey and suggest interesting things to say.</p>
+          <Link href="/coach" className="text-sm font-semibold px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+            Get AI presentation advice →
+          </Link>
         </div>
       </div>
     </main>

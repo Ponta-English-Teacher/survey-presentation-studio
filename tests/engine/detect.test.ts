@@ -63,7 +63,8 @@ describe("ordinal text detection and ordering", () => {
     const r = detectQuestionAuto("How often do you cook?", col("Often", "Never", "Sometimes", "Sometimes", "Always"));
     expect(r.type).toBe("ordinal");
     expect(r.ordinalOrder).toEqual(["Never", "Rarely", "Sometimes", "Often", "Always"]);
-    expect(r.detection.needsReview).toBe(true); // a 4-point scale also fits, so the student is asked to confirm
+    // Other templates also fit, but they agree on the order of the answers given, so no confirmation is needed.
+    expect(r.detection.needsReview).toBe(false);
   });
   it("orders money brackets numerically ('¥10,000–¥20,000' after '¥5,000–¥10,000')", () => {
     const r = detectQuestionAuto(
@@ -94,10 +95,37 @@ describe("ordinal text detection and ordering", () => {
     expect(detectQuestionAuto("Part-time job?", col("Yes", "No", "Yes", "No", "Yes")).type).toBe("single_choice");
     expect(inferTextOrdinal(["Train", "Bus", "Bicycle"])).toBeNull();
   });
-  it("flags a scale that fits several templates", () => {
+  it("does not ask for confirmation when every fitting template gives the same order", () => {
     const r = detectQuestionAuto("Cooking", col("Never", "Often"));
     expect(r.type).toBe("ordinal");
-    expect(r.detection.needsReview).toBe(true);
+    expect(r.detection.needsReview).toBe(false);
+  });
+  it("detects frequency answers such as 'Several times a week' and 'Daily' as an ordered scale", () => {
+    const r = detectQuestionAuto("How often?", col("Daily", "Rarely", "Once a week", "Several times a week", "Never", "Daily"));
+    expect(r.type).toBe("ordinal");
+    expect(r.ordinalOrder).toEqual(["Never", "Rarely", "Once a week", "Several times a week", "Daily"]);
+  });
+  it("keeps a 1–5 rating scale with all five levels when the question states the range", () => {
+    const r = detectQuestionAuto("How useful is it? (1–5)", col("3", "4", "4", "3", "2"));
+    expect(r.type).toBe("ordinal");
+    expect(r.ordinalOrder).toEqual(["1", "2", "3", "4", "5"]);
+  });
+});
+
+describe("written answers with commas", () => {
+  it("are written answers, not multiple selections", () => {
+    const r = detectQuestionAuto(
+      "What is one benefit or concern?",
+      col(
+        "It is useful, but I worry about mistakes.",
+        "It helps me, and it is fast.",
+        "I sometimes copy answers without understanding them.",
+        "I sometimes copy answers without understanding them.",
+        "It is fast, but not always correct.",
+        "It helps me, and it is fast."
+      )
+    );
+    expect(r.type).toBe("open_ended");
   });
 });
 

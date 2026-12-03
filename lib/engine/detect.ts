@@ -55,6 +55,14 @@ function wordCount(s: string): number {
   return Math.max(spaced, /[぀-ヿ一-鿿]/.test(s) ? Math.ceil(s.length / 4) : 0);
 }
 
+/** Answers that read like sentences: long on average, or mostly ending with sentence punctuation. */
+function looksLikeSentences(valid: string[]): boolean {
+  if (valid.length === 0) return false;
+  const avgWords = valid.reduce((s, v) => s + wordCount(v), 0) / valid.length;
+  const punctuated = valid.filter((v) => /[.!?。！？]\s*$/.test(v.trim()) && wordCount(v) >= 3).length / valid.length;
+  return avgWords >= 6 || (avgWords >= 3 && punctuated >= 0.5);
+}
+
 // ── Multiple-selection evidence ───────────────────────────────────────────────
 
 interface MultiEvidence {
@@ -198,7 +206,7 @@ export function detectQuestionAuto(header: string, raw: (string | undefined)[]):
   if (nums.every((n): n is number => n !== null)) {
     const scale = numericScaleReading(h, nums);
     if (scale) {
-      const levels = numericScaleLevels(nums);
+      const levels = numericScaleLevels(nums, header);
       return {
         type: "ordinal",
         ordinalOrder: levels,
@@ -220,9 +228,10 @@ export function detectQuestionAuto(header: string, raw: (string | undefined)[]):
     };
   }
 
-  // 4. Multiple selection
+  // 4. Multiple selection — never for sentence-like written answers that merely contain commas,
+  // unless the question itself says several answers may be chosen.
   const headerSaysMulti = MULTI_HEADER.test(h);
-  const evidence = bestMultiEvidence(valid);
+  const evidence = headerSaysMulti || !looksLikeSentences(valid) ? bestMultiEvidence(valid) : null;
   if (evidence) {
     const strong = evidence.standaloneInCombos >= 1 && evidence.vocabularyShrinks;
     return {
@@ -268,10 +277,11 @@ export function detectQuestionAuto(header: string, raw: (string | undefined)[]):
   const avgLen = valid.reduce((s, v) => s + v.length, 0) / n;
   const longText = avgWords >= 4 || avgLen >= 30;
 
-  if (longText && ratio >= 0.5) {
+  // Full sentences are written answers even when several people wrote the same sentence.
+  if (longText && (ratio >= 0.5 || looksLikeSentences(valid))) {
     return {
       type: "open_ended",
-      detection: detection(ratio >= 0.8 ? "high" : "medium", ["Answers are long and mostly different from each other."], [
+      detection: detection(ratio >= 0.8 || looksLikeSentences(valid) ? "high" : "medium", ["Answers are written sentences."], [
         "single_choice",
       ]),
     };
@@ -363,7 +373,7 @@ export function resolveQuestion(
       return {
         type: forcedType,
         detection: manual,
-        ordinalOrder: numericScaleLevels(nums),
+        ordinalOrder: numericScaleLevels(nums, header),
         orderSource: "numeric_codes",
         numericCoded: true,
       };

@@ -3,267 +3,267 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "@/components/shell/SessionProvider";
-import { buildCoachRequest } from "@/lib/presentation-coach/evidence";
-import type { CoachAdvice } from "@/lib/presentation-coach/types";
-import {
-  ComparisonsSection,
-  RecommendedSection,
-  SectionHeader,
-  StorySection,
-  WhatWeCanSaySection,
-} from "@/components/coach/CoachSections";
 import AccessCodeForm from "@/components/AccessCodeForm";
+import { CopyButton, FindingCard } from "@/components/advice/AdviceView";
+import { buildAdviceRequest } from "@/lib/advice/request";
+import { gammaPrompt } from "@/lib/advice/gamma";
+import type { AdviceResult } from "@/lib/advice/types";
+import type { ExpressResult } from "@/lib/presentation-builder/express";
 
-type Tab = "recommended" | "say" | "compare" | "story";
+const VERDICT_STYLE: Record<string, string> = {
+  supported: "bg-emerald-100 text-emerald-800",
+  "partly supported": "bg-amber-100 text-amber-800",
+  mixed: "bg-amber-100 text-amber-800",
+  "not supported": "bg-rose-100 text-rose-800",
+};
 
-const TABS: { id: Tab; letter: string; label: string; hint: string }[] = [
-  { id: "recommended", letter: "A", label: "Recommended Findings", hint: "Results worth presenting — ordinary counts and percentages included." },
-  { id: "say", letter: "B", label: "What We Can Say", hint: "Several things you can say about each selected result." },
-  { id: "compare", letter: "C", label: "Suggested Comparisons", hint: "Optional. Two-question comparisons that fit your questionnaire." },
-  { id: "story", letter: "D", label: "Presentation Story", hint: "A suggested order. Accept it, or reorder, add and remove as you like." },
-];
+// ── Optional tool: say my own idea in English ─────────────────────────────────
 
-export default function CoachPage() {
-  const {
-    profile,
-    dataset,
-    researchContext,
-    selectedFindings,
-    coachAdvice,
-    setCoachAdvice,
-    addFinding,
-    removeFinding,
-    moveFinding,
-    setFindingOrder,
-  } = useSession();
+function EnglishHelp() {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ExpressResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [needAccess, setNeedAccess] = useState(false);
 
+  async function help() {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch("/api/express-comment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, slideTitle: "My own comment", facts: [] }),
+      });
+      const data = await res.json();
+      if (res.status === 401 && data.code === "access_required") return setNeedAccess(true);
+      if (!res.ok) throw new Error(data.error ?? "Could not get a suggestion.");
+      setNeedAccess(false);
+      setResult(data as ExpressResult);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not get a suggestion.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-600">
+        Write your own idea or opinion (English or Japanese). The AI will help you say <em>your</em> idea in natural English — it will not add
+        new ideas.
+      </p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={1000}
+        rows={3}
+        placeholder="e.g. 便利だけど信用しすぎるのは危ないと思う / I think AI is useful but we should check its answers"
+        className="w-full text-[15px] border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-300"
+      />
+      <button
+        type="button"
+        onClick={help}
+        disabled={busy || !text.trim()}
+        className="text-sm font-semibold px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"
+      >
+        {busy ? "Working…" : "Help me say it in English"}
+      </button>
+      {needAccess && <AccessCodeForm compact onSuccess={help} />}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {result && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-1">
+          {result.suggestion && (
+            <div className="flex items-start gap-3">
+              <p className="flex-1 text-[15px] text-gray-900">{result.suggestion}</p>
+              <CopyButton text={result.suggestion} />
+            </div>
+          )}
+          {result.note && <p className="text-xs text-gray-500">{result.note}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
+export default function AdvicePage() {
+  const { dataset, profile, researchContext, advice, setAdvice } = useSession();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needAccess, setNeedAccess] = useState(false);
-  // null = not chosen yet: default depends on selections, which load from storage after the first render.
-  const [chosenTab, setTab] = useState<Tab | null>(null);
+  const [tool, setTool] = useState<"english" | "gamma" | null>(null);
 
-  // The exact evidence the coach will receive (built locally; nothing is sent until the button is pressed).
+  // Built locally from the data; nothing is sent until the button is pressed.
   const request = useMemo(
-    () => (profile ? buildCoachRequest(profile, selectedFindings, researchContext) : null),
-    [profile, selectedFindings, researchContext]
+    () => (dataset && profile ? buildAdviceRequest(dataset, profile, researchContext) : null),
+    [dataset, profile, researchContext]
   );
+  const gamma = useMemo(() => (dataset && advice ? gammaPrompt(dataset, advice, researchContext) : ""), [dataset, advice, researchContext]);
 
-  if (!profile || !dataset || !request) {
+  if (!dataset || !profile || !request) {
     return (
       <main className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center space-y-3 px-4">
           <p className="text-gray-600 text-sm">No survey data found. Please upload a CSV first.</p>
           <Link href="/" className="inline-block text-sm font-medium text-blue-600 hover:text-blue-800">
-            ← Back to Upload
+            ← Back to Research Setup
           </Link>
         </div>
       </main>
     );
   }
 
-  const tab: Tab = chosenTab ?? (selectedFindings.length > 0 ? "say" : "recommended");
-  const stale = coachAdvice !== null && coachAdvice.fingerprint !== request.fingerprint;
-  const selectedIds = new Set(selectedFindings.map((f) => f.id));
   const ctx = request.context;
+  const stale = advice !== null && advice.fingerprint !== request.fingerprint;
 
-  async function askCoach() {
+  async function getAdvice() {
     if (!request) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/presentation-coach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
-      });
+      const res = await fetch("/api/advice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) });
       const data = await res.json();
-      if (res.status === 401 && data.code === "access_required") {
-        setNeedAccess(true);
-        return;
-      }
-      if (!res.ok) throw new Error(data.error ?? "The coach could not answer.");
+      if (res.status === 401 && data.code === "access_required") return setNeedAccess(true);
+      if (!res.ok) throw new Error(data.error ?? "The AI could not answer. Please try again.");
       setNeedAccess(false);
-      setCoachAdvice(data as CoachAdvice);
-      setTab(request.findings.length > 0 ? "say" : "recommended");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The coach could not answer.");
+      setAdvice(data as AdviceResult);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The AI could not answer. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
-  const counts: Record<Tab, number | null> = coachAdvice
-    ? {
-        recommended: coachAdvice.recommended.length,
-        say: selectedFindings.length,
-        compare: coachAdvice.comparisons.length,
-        story: coachAdvice.story.steps.length,
-      }
-    : { recommended: null, say: null, compare: null, story: null };
-  const active = TABS.find((t) => t.id === tab)!;
-
   return (
     <main className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-10 space-y-6">
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold text-gray-900">AI Presentation Coach</h1>
+          <h1 className="text-2xl font-bold text-gray-900">AI Presentation Advice</h1>
           <p className="text-gray-500 text-sm">
-            Get ideas for what you can say about your survey results. The coach only uses the exact numbers from your data,
-            and every choice stays yours.
+            The AI reads your whole survey — every question, plus comparisons the app calculates automatically — and tells you what is
+            interesting and what you could say. You decide what to use.
           </p>
         </header>
 
-        {/* Research context + what will be sent */}
-        <section className="bg-white border border-gray-200 rounded-xl p-5 grid gap-4 sm:grid-cols-[1fr_auto]">
-          <dl className="space-y-1.5 text-sm min-w-0">
-            <div className="flex gap-2">
-              <dt className="text-gray-400 w-28 flex-shrink-0">Topic</dt>
-              <dd className="text-gray-900 font-medium min-w-0">{ctx.topic || <span className="text-gray-400 font-normal">Not set</span>}</dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="text-gray-400 w-28 flex-shrink-0">Research question</dt>
-              <dd className="text-gray-900 min-w-0">{ctx.researchQuestion || <span className="text-gray-400">Not set</span>}</dd>
-            </div>
-            {ctx.hypothesis && (
-              <div className="flex gap-2">
-                <dt className="text-gray-400 w-28 flex-shrink-0">Hypothesis</dt>
-                <dd className="text-gray-700 min-w-0">{ctx.hypothesis}</dd>
-              </div>
-            )}
-            <p className="pt-1">
-              <Link href="/" className="text-xs font-medium text-blue-600 hover:text-blue-800">
-                Edit in Research Setup
-              </Link>
+        <section className="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm space-y-1">
+          <p>
+            <span className="text-gray-400 inline-block w-36">Research question</span>
+            {ctx.researchQuestion || <span className="text-amber-700">Not set — the advice is better with a research question.</span>}
+          </p>
+          {ctx.hypothesis && (
+            <p>
+              <span className="text-gray-400 inline-block w-36">Hypothesis</span>
+              {ctx.hypothesis}
             </p>
-          </dl>
-          <div className="sm:text-right sm:border-l sm:border-gray-100 sm:pl-5 space-y-1">
-            <p className="text-3xl font-bold text-blue-700 leading-none">{selectedFindings.length}</p>
-            <p className="text-xs text-gray-500">selected result{selectedFindings.length === 1 ? "" : "s"}</p>
-            <p className="text-xs text-gray-400">
-              {request.questions.length} questions · {request.respondents} respondents
-            </p>
-            <Link href="/findings" className="text-xs font-medium text-blue-600 hover:text-blue-800">
-              Open Data Explorer
+          )}
+          <p className="text-xs text-gray-400 pt-1">
+            {profile.respondents} respondents · {request.questions.length} questions · {request.comparisons.length} comparisons calculated ·{" "}
+            <Link href="/" className="text-blue-600 hover:text-blue-800">
+              Edit research setup
             </Link>
-          </div>
+          </p>
         </section>
 
-        {/* Ask button */}
         <section className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white p-6 flex flex-col sm:flex-row sm:items-center gap-4 shadow-sm">
-          <div className="flex-1 space-y-1">
+          <div className="flex-1">
             <p className="text-lg font-semibold">
-              {coachAdvice ? (stale ? "Your selections have changed" : "Your coach's advice is ready") : "Ready when you are"}
+              {loading ? "Reading your whole survey…" : advice ? (stale ? "Your data or question has changed" : "Your advice is ready") : "Get advice about your survey"}
             </p>
             <p className="text-sm text-blue-100">
-              {coachAdvice
+              {loading
+                ? "This usually takes 30–90 seconds. Please keep this page open."
+                : advice
                 ? stale
-                  ? "Ask again so the advice matches your current results."
-                  : "Read the advice below. You can ask again at any time."
-                : selectedFindings.length === 0
-                ? "You haven't selected any results yet — the coach will recommend some."
-                : "The coach will suggest what to say about each result and an order for your presentation."}
+                  ? "Press the button for advice that matches your current data."
+                  : "Read it below and copy what you want to use."
+                : "One click. No need to choose questions first."}
             </p>
           </div>
           <button
             type="button"
-            onClick={askCoach}
+            onClick={getAdvice}
             disabled={loading}
             className="flex-shrink-0 inline-flex items-center justify-center gap-2 text-sm font-semibold px-5 py-3 rounded-xl bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-70 shadow"
           >
             {loading && <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />}
-            {loading ? "The coach is thinking…" : coachAdvice ? "Ask the coach again" : "Ask the AI Coach"}
+            {loading ? "Working…" : advice ? "Get new advice" : "Get AI advice"}
           </button>
         </section>
 
-        {needAccess && <AccessCodeForm onSuccess={askCoach} />}
-
+        {needAccess && <AccessCodeForm onSuccess={getAdvice} />}
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
             {error}{" "}
-            <button type="button" onClick={askCoach} className="font-medium underline">
+            <button type="button" onClick={getAdvice} className="font-medium underline">
               Try again
             </button>
           </div>
         )}
 
-        {coachAdvice && (
+        {advice && (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              {coachAdvice.source === "mock" && (
-                <span className="text-[11px] font-semibold px-2 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                  Practice mode — example advice generated without AI (no cost)
-                </span>
-              )}
-              {coachAdvice.removedStatements > 0 && (
-                <span className="text-[11px] font-medium px-2 py-1 rounded-full bg-gray-100 text-gray-600">
-                  {coachAdvice.removedStatements} AI sentence{coachAdvice.removedStatements === 1 ? " was" : "s were"} left out
-                  because {coachAdvice.removedStatements === 1 ? "it" : "they"} did not match your data
-                </span>
-              )}
-            </div>
-
-            {coachAdvice.overview && (
-              <p className="text-[15px] text-gray-800 leading-relaxed bg-white border border-gray-200 rounded-xl px-5 py-4">
-                {coachAdvice.overview}
+            {advice.source === "mock" && (
+              <p className="text-xs font-semibold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 inline-block">
+                Practice mode — an example made without AI (no cost)
               </p>
             )}
 
-            <div role="tablist" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
-                    tab === t.id ? "bg-blue-600 border-blue-600 text-white shadow-sm" : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
-                  }`}
-                >
-                  <span className={`text-[11px] font-bold ${tab === t.id ? "text-blue-100" : "text-blue-600"}`}>{t.letter}</span>
-                  <span className="block text-sm font-semibold leading-tight">
-                    {t.label}
-                    {counts[t.id] !== null && <span className="font-normal opacity-70"> ({counts[t.id]})</span>}
+            <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-3">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Overall</h2>
+              {advice.overview && <p className="text-[16px] text-gray-900 leading-relaxed">{advice.overview}</p>}
+              {advice.hypothesis.verdict !== "no hypothesis" && advice.hypothesis.explanation && (
+                <p className="text-[15px] text-gray-700 leading-relaxed">
+                  <span className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full ${VERDICT_STYLE[advice.hypothesis.verdict] ?? "bg-gray-100"}`}>
+                    Hypothesis: {advice.hypothesis.verdict}
                   </span>
-                </button>
-              ))}
-            </div>
-
-            <section role="tabpanel" className="space-y-4">
-              <SectionHeader letter={active.letter} title={active.label} hint={active.hint} />
-              {tab === "recommended" && (
-                <RecommendedSection advice={coachAdvice} selectedIds={selectedIds} onAdd={addFinding} onRemove={removeFinding} />
-              )}
-              {tab === "say" && <WhatWeCanSaySection advice={coachAdvice} selected={selectedFindings} />}
-              {tab === "compare" && (
-                <ComparisonsSection
-                  advice={coachAdvice}
-                  dataset={dataset}
-                  selectedIds={selectedIds}
-                  onAdd={addFinding}
-                  onRemove={removeFinding}
-                />
-              )}
-              {tab === "story" && (
-                <StorySection
-                  advice={coachAdvice}
-                  selected={selectedFindings}
-                  onUseStory={setFindingOrder}
-                  onMove={moveFinding}
-                  onRemove={removeFinding}
-                />
+                  {advice.hypothesis.explanation}
+                </p>
               )}
             </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4">
-              <p className="text-xs text-gray-500">Next: turn these results, in this order, into slides with your own comments.</p>
-              <Link
-                href="/builder"
-                className="text-sm font-semibold px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-              >
-                Continue to Presentation Builder →
-              </Link>
+            <div className="space-y-6">
+              {advice.findings.map((f, i) => (
+                <FindingCard key={i} finding={f} index={i} dataset={dataset} advice={advice} />
+              ))}
             </div>
+
+            <section className="bg-white border border-gray-200 rounded-2xl p-5 space-y-3">
+              <h2 className="text-base font-semibold text-gray-900">Presentation tools (optional)</h2>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["english", "Help me say my idea in English"],
+                    ["gamma", "Gamma / Felo slide prompt"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTool(tool === id ? null : id)}
+                    className={`text-sm font-medium px-3 py-1.5 rounded-lg border ${
+                      tool === id ? "bg-blue-600 border-blue-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tool === "english" && <EnglishHelp />}
+              {tool === "gamma" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm text-gray-600">
+                      Slide titles, key facts and exact chart data for Gamma or Felo. It does not write your speech.
+                    </p>
+                    <CopyButton text={gamma} label="Copy prompt" className="text-sm text-blue-600" />
+                  </div>
+                  <textarea readOnly value={gamma} className="w-full h-72 text-xs font-mono border border-gray-200 rounded-lg p-3 bg-gray-50" />
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>

@@ -23,6 +23,11 @@ const SCALES: string[][] = [
   ["Never", "Rarely", "Sometimes", "Often", "Always"],
   ["Never", "Rarely", "Occasionally", "Sometimes", "Often", "Very often", "Always"],
   ["Never", "Seldom", "Sometimes", "Often", "Always"],
+  ["Never", "Rarely", "Once a week", "Several times a week", "Daily"],
+  ["Never", "Rarely", "Once a week", "Several times a week", "Every day"],
+  ["Never", "Rarely", "Once a month", "Once a week", "Several times a week", "Daily"],
+  ["Never", "Less than once a week", "Once a week", "Several times a week", "Daily"],
+  ["Never", "Rarely", "Sometimes", "Often", "Very often"],
   // satisfaction / quality / amount
   ["Very dissatisfied", "Dissatisfied", "Neutral", "Satisfied", "Very satisfied"],
   ["Poor", "Fair", "Good", "Very good", "Excellent"],
@@ -60,7 +65,9 @@ function matchScaleTemplate(labels: string[]): OrdinalInference | null {
   const best = [...covering].sort(
     (a, b) => Math.abs(a.length - 5) - Math.abs(b.length - 5) || a.length - b.length
   )[0];
-  const distinctShapes = new Set(covering.map((c) => c.join("|")));
+  // Only a disagreement about the ORDER of the answers actually given makes the result ambiguous.
+  const observedSet = new Set(observed);
+  const distinctShapes = new Set(covering.map((c) => c.map(labelKey).filter((k) => observedSet.has(k)).join("|")));
   const observedByKey = new Map(labels.map((l) => [labelKey(l), l]));
   return {
     order: best.map((level) => observedByKey.get(labelKey(level)) ?? level),
@@ -158,7 +165,17 @@ export function inferTextOrdinal(distinctLabels: string[]): OrdinalInference | n
  * Levels for answers that are plain numbers used as a rating (1–5, 1–7, 0–10, …).
  * Unchosen levels at the ends are included so a 5-point scale always shows all 5.
  */
-export function numericScaleLevels(values: number[]): string[] {
+export function numericScaleLevels(values: number[], header = ""): string[] {
+  // An explicit range in the question ("(1–5)", "1 to 7") is the scale, even if the ends were never chosen.
+  const r = header.normalize("NFKC").match(/(?:^|[^\d])([01])\s*(?:-|–|—|to|~|〜)\s*(5|7|10)(?!\d)/i);
+  if (r) {
+    const [lo, hi] = [Number(r[1]), Number(r[2])];
+    if (values.every((v) => v >= lo && v <= hi)) {
+      const levels: string[] = [];
+      for (let v = lo; v <= hi; v++) levels.push(String(v));
+      return levels;
+    }
+  }
   const min = Math.min(...values);
   const max = Math.max(...values);
   const lo = min <= 0 ? Math.floor(min) : 1;

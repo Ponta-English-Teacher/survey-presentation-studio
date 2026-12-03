@@ -22,7 +22,7 @@ import OpenAI from "openai";
 
 export function createOpenAIClient(): OpenAI {
   // No automatic retries (a failure never becomes several paid requests) and a firm timeout.
-  return new OpenAI({ maxRetries: 0, timeout: 60_000 });
+  return new OpenAI({ maxRetries: 0, timeout: 240_000 });
 }
 
 /**

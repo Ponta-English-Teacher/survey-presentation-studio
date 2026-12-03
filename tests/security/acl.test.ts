@@ -174,7 +174,7 @@ describe("routes against the restricted ACL (fake Upstash, no network)", () => {
     const r = await protectAiRoute(
       new Request("http://localhost/api/x", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ t: 1 }) }),
       {
-        feature: "coach",
+        feature: "advice",
         maxBodyBytes: 1000,
         parse: (b) => b as { t: number },
         invalidMessage: "x",

@@ -20,11 +20,12 @@ import { sessionFromCookieHeader, sessionSecret, type SessionClaims } from "./se
 import { estimateTokens, LIMIT_MESSAGES, recordPractice, recordUsage, reserveRequest, usageConfig } from "./usage/limits";
 import { usageStoreFor, type Env, type UsageStore } from "./usage/store";
 
-export type AiFeature = "coach" | "express";
+export type AiFeature = "advice" | "express";
 
 export const AI_FEATURES: Record<AiFeature, { label: string; maxOutputTokens: number }> = {
-  coach: { label: "AI Presentation Coach", maxOutputTokens: 3000 },
-  express: { label: "Help Me Express This in English", maxOutputTokens: 400 },
+  // Generous on purpose: one complete answer is better than several partial ones.
+  advice: { label: "AI Presentation Advice", maxOutputTokens: 16000 },
+  express: { label: "Help Me Say It in English", maxOutputTokens: 600 },
 };
 
 export interface AiRunContext {

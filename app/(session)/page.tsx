@@ -137,7 +137,7 @@ export default function Home() {
               <div>
                 <p className="text-sm font-semibold text-blue-900">Next: explore your results</p>
                 <p className="text-sm text-blue-700 mt-0.5">
-                  See every question, compare groups, and choose what to present.
+                  See clear graphs of every question, then get AI advice about your whole survey.
                 </p>
               </div>
               <Link

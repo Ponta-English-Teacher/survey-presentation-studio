@@ -109,7 +109,7 @@ describe("live AI with limits (fake client, no network)", () => {
     const { res, create } = call(env, store, req({ text: "x" }, { cookie: cookie(env) }));
     expect((await res).status).toBe(200);
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0]).toEqual([{ model: "gpt-4o-mini", max_completion_tokens: 400 }]);
+    expect(create.mock.calls[0]).toEqual([{ model: "gpt-4o-mini", max_completion_tokens: 600 }]);
     expect(await store.get(keys.total)).toBe(1);
     expect(await store.hgetall(keys.stats)).toMatchObject({ "express.requests": 1, "express.input": 1200, "express.output": 300 });
   });

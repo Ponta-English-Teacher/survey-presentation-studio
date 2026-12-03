@@ -4,13 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/shell/SessionProvider";
 
-// The required workflow has four stages. The legacy Review and Notes pages
-// still exist (not deleted) but are no longer part of the navigation.
+// Three simple stages: set up, look at the data, get AI advice.
 const STAGES = [
   { n: 1, label: "Research Setup", href: "/" },
   { n: 2, label: "Data Explorer", href: "/findings" },
-  { n: 3, label: "AI Presentation Coach", href: "/coach" },
-  { n: 4, label: "Presentation Builder", href: "/builder" },
+  { n: 3, label: "AI Presentation Advice", href: "/coach" },
 ] as const;
 
 function stageAvailable(href: string, session: ReturnType<typeof useSession>): boolean {

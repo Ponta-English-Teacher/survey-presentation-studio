@@ -3,7 +3,8 @@ import type { SelectionDelimiter } from "./types";
 // ── Missing values ────────────────────────────────────────────────────────────
 
 /** Only blanks and explicit "not available" markers count as missing. "None" is a real answer. */
-const MISSING_TOKENS = new Set(["", "n/a", "na", "#n/a"]);
+// "Not applicable" (e.g. someone who never uses AI) is treated like no answer, so percentages use the people the question applies to.
+const MISSING_TOKENS = new Set(["", "n/a", "na", "#n/a", "not applicable"]);
 
 export function isMissing(raw: string | undefined | null): boolean {
   if (raw === undefined || raw === null) return true;
