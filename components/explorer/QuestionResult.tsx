@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { QuestionAnalysis, ResponseBasis } from "@/lib/engine";
 import { numericHistogram, num, TYPE_LABELS } from "@/lib/explorer/findings";
 import { BarList, optionColor } from "./charts";
+import { useExporting } from "./ExportableChart";
 
 export function TypeBadge({ type }: { type: keyof typeof TYPE_LABELS }) {
   return (
@@ -38,7 +39,8 @@ function StatGrid({ items }: { items: [string, string][] }) {
 
 function ResponseList({ responses }: { responses: string[] }) {
   const [all, setAll] = useState(false);
-  const shown = all ? responses : responses.slice(0, 8);
+  const exporting = useExporting();
+  const shown = all || exporting ? responses : responses.slice(0, 8);
   return (
     <div className="space-y-2">
       <ul className="space-y-1.5">
@@ -48,7 +50,7 @@ function ResponseList({ responses }: { responses: string[] }) {
           </li>
         ))}
       </ul>
-      {responses.length > 8 && (
+      {responses.length > 8 && !exporting && (
         <button type="button" onClick={() => setAll((v) => !v)} className="text-xs font-medium text-blue-600 hover:text-blue-800">
           {all ? "Show fewer" : `Show all ${responses.length} responses`}
         </button>

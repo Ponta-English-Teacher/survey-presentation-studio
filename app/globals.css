@@ -1,3 +1,17 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Chart export: the off-screen copy that becomes a PNG must never cut text off. */
+.chart-export .truncate {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.chart-export .overflow-x-auto {
+  overflow: visible;
+}
+.chart-export th {
+  white-space: normal;
+}

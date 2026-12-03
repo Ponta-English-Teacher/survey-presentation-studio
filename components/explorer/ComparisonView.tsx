@@ -3,6 +3,7 @@
 import type { GroupComparison } from "@/lib/engine";
 import { num, pct } from "@/lib/explorer/findings";
 import { GroupedBars, RangePlot, StackedBars } from "./charts";
+import { useExporting } from "./ExportableChart";
 
 function SmallGroupNote({ comparison, smallGroups }: { comparison: GroupComparison; smallGroups: string[] }) {
   if (smallGroups.length === 0) return null;
@@ -10,7 +11,10 @@ function SmallGroupNote({ comparison, smallGroups }: { comparison: GroupComparis
     <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
       <span className="font-semibold">Small group{smallGroups.length > 1 ? "s" : ""}:</span>{" "}
       {smallGroups
-        .map((l) => `${l} (${comparison.groups.find((g) => g.label === l)?.size ?? 0} people)`)
+        .map((l) => {
+          const n = comparison.groups.find((g) => g.label === l)?.size ?? 0;
+          return `${l} (${n} ${n === 1 ? "person" : "people"})`;
+        })
         .join(", ")}
       . With so few people, one or two answers change the percentages a lot — describe these results carefully.
     </div>
@@ -23,6 +27,7 @@ const td = "px-2 py-1.5 text-sm text-gray-700 tabular-nums whitespace-nowrap";
 /** Chart + table for one question compared across the groups of another. */
 export default function ComparisonView({ comparison, smallGroups }: { comparison: GroupComparison; smallGroups: string[] }) {
   const { groups, target } = comparison;
+  const exporting = useExporting();
   const first = groups[0]?.analysis.stats;
 
   const header = (
@@ -65,7 +70,7 @@ export default function ComparisonView({ comparison, smallGroups }: { comparison
                 <th className={th}>Answered</th>
                 {options.map((o) => (
                   <th key={o} className={th} title={o}>
-                    {o.length > 24 ? `${o.slice(0, 22)}…` : o}
+                    {!exporting && o.length > 24 ? `${o.slice(0, 22)}…` : o}
                   </th>
                 ))}
                 {ordered && first.kind === "categorical" && first.codedSummary !== undefined && <th className={th}>Mean</th>}

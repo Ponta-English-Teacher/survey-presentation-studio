@@ -6,6 +6,8 @@ import type { FindingRef, SelectedFinding } from "@/lib/explorer/findings";
 import { buildFinding, canGroupBy, findingId, TYPE_LABELS } from "@/lib/explorer/findings";
 import QuestionResult, { BasisLine, TypeBadge } from "./QuestionResult";
 import ComparisonView from "./ComparisonView";
+import ExportableChart from "./ExportableChart";
+import { analysisTable, comparisonTable } from "@/lib/explorer/exportData";
 
 // ── Shared ────────────────────────────────────────────────────────────────────
 
@@ -67,7 +69,13 @@ export function IndividualResultsTab({ profile, selected, onAdd, onRemove }: { p
               </div>
               <AddButton added={ids.has(id)} onAdd={() => onAdd(ref)} onRemove={() => onRemove(id)} />
             </div>
-            <QuestionResult analysis={a} />
+            <ExportableChart
+              title={a.question.header}
+              subtitle={<BasisLine basis={a.basis} />}
+              table={analysisTable(a)}
+            >
+              <QuestionResult analysis={a} />
+            </ExportableChart>
           </article>
         );
       })}
@@ -167,7 +175,13 @@ export function CompareTab({ dataset, selected, onAdd, onRemove }: { dataset: Su
             </h3>
             <AddButton added={ids.has(result.id)} onAdd={() => onAdd(result.ref)} onRemove={() => onRemove(result.id)} />
           </div>
-          <ComparisonView comparison={result.evidence.comparison} smallGroups={result.evidence.smallGroups} />
+          <ExportableChart
+            title={`${result.evidence.comparison.target.header} — by ${result.evidence.comparison.group.header}`}
+            subtitle={<>{result.evidence.comparison.respondents} respondents in total</>}
+            table={comparisonTable(result.evidence.comparison, result.evidence.smallGroups)}
+          >
+            <ComparisonView comparison={result.evidence.comparison} smallGroups={result.evidence.smallGroups} />
+          </ExportableChart>
           <p className="text-xs text-gray-400">
             This shows how each group answered. It does not show that one answer causes the other.
           </p>
