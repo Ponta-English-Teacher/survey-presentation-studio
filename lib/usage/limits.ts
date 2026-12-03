@@ -56,7 +56,8 @@ export function dayString(now: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-const P = "sps:ai:";
+// Short keys; the Redis store adds USAGE_KEY_PREFIX (default "survey-presentation-studio:").
+const P = "ai:";
 const DAY_TTL = 3 * 86_400;
 export const keys = {
   session: (sid: string, day: string) => `${P}session:${sid}:${day}`,
@@ -64,6 +65,7 @@ export const keys = {
   total: `${P}total`,
   stats: `${P}stats`,
   login: (who: string, hour: string) => `${P}login:${who}:${hour}`,
+  health: `${P}health`,
 };
 
 export type LimitReason = "session_day" | "global_day" | "total";

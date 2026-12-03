@@ -101,16 +101,16 @@ describe("stores", () => {
       const results = cmds.map((c) => (c[0] === "HGETALL" ? ["coach.requests", "3", "coach.input", "10"] : c[0] === "EXPIRE" ? 1 : 7));
       return new Response(JSON.stringify(results.map((result) => ({ result }))));
     });
-    const store = new RedisRestStore("https://example.upstash.io/", "token", fakeFetch as unknown as typeof fetch);
+    const store = new RedisRestStore("https://example.upstash.io/", "token", "survey-presentation-studio:", fakeFetch as unknown as typeof fetch);
     expect(await store.incr("k", 1, 60)).toBe(7);
     expect(await store.hgetall("h")).toEqual({ "coach.requests": 3, "coach.input": 10 });
-    expect(calls[0]).toEqual([["INCRBY", "k", 1], ["EXPIRE", "k", 60, "NX"]]);
+    expect(calls[0]).toEqual([["INCRBY", "survey-presentation-studio:k", 1], ["EXPIRE", "survey-presentation-studio:k", 60, "NX"]]);
     expect(fakeFetch.mock.calls[0][0]).toBe("https://example.upstash.io/pipeline");
     expect((fakeFetch.mock.calls[0][1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer token" });
   });
 
   it("Redis errors are reported (so live AI fails closed)", async () => {
-    const store = new RedisRestStore("https://x", "t", (async () => new Response("no", { status: 500 })) as unknown as typeof fetch);
+    const store = new RedisRestStore("https://x", "t", "survey-presentation-studio:", (async () => new Response("no", { status: 500 })) as unknown as typeof fetch);
     await expect(store.incr("k")).rejects.toThrow(/Usage store error/);
   });
 

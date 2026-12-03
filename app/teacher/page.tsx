@@ -13,6 +13,7 @@ type Usage = UsageSummary & {
   featureLabels: Record<string, string>;
   mode: "practice" | "live" | "disabled";
   setupProblem: string | null;
+  storageCheck: "ok" | "failed";
 };
 
 const usd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
@@ -115,6 +116,11 @@ export default function TeacherPage() {
               <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">Model: {usage.pricing.model}</span>
               <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">
                 Storage: {usage.storage === "redis" ? "shared (Upstash Redis)" : "this server only (development)"}
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-full font-semibold ${usage.storageCheck === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-100 text-red-800"}`}
+              >
+                Storage check: {usage.storageCheck === "ok" ? "read and write OK" : "FAILED — live AI will be refused"}
               </span>
               <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">Day: {usage.day}</span>
             </div>

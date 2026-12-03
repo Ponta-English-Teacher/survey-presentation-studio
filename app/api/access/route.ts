@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { isMockMode } from "@/lib/presentation-coach/service";
 import { codeMatches, cookieOptions, createSessionToken, SESSION_COOKIE, sessionFromCookieHeader, type Role } from "@/lib/security/session";
@@ -7,8 +8,13 @@ import { usageStoreFor } from "@/lib/usage/store";
 /** Failed or successful code attempts allowed per client per hour (brute-force protection). */
 const ATTEMPTS_PER_HOUR = 20;
 
-function clientKey(request: NextRequest): string {
-  return (request.headers.get("x-forwarded-for")?.split(",")[0] ?? request.headers.get("x-real-ip") ?? "unknown").trim();
+/**
+ * Who is trying (for brute-force throttling), without storing IP addresses:
+ * a keyed hash of the client IP, so the shared Redis never holds an IP.
+ */
+function clientKey(request: Request, secret: string | undefined): string {
+  const ip = (request.headers.get("x-forwarded-for")?.split(",")[0] ?? request.headers.get("x-real-ip") ?? "unknown").trim();
+  return createHmac("sha256", secret || "survey-presentation-studio").update(ip).digest("hex").slice(0, 20);
 }
 
 /** Whether an access code is needed, and whether this browser already has access. */
@@ -38,7 +44,7 @@ export async function POST(request: NextRequest) {
   const store = usageStoreFor(env);
   try {
     const hour = new Date().toISOString().slice(0, 13);
-    const attempts = await store.incr(keys.login(clientKey(request), hour), 1, 3600);
+    const attempts = await store.incr(keys.login(clientKey(request, env.SESSION_SECRET), hour), 1, 3600);
     if (attempts > ATTEMPTS_PER_HOUR) {
       return NextResponse.json({ error: "Too many attempts. Please wait an hour and try again." }, { status: 429 });
     }
