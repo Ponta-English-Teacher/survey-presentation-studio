@@ -1,0 +1,29 @@
+import { NextRequest, NextResponse } from "next/server";
+import { aiDisabled, AI_FEATURES, liveSetupProblem } from "@/lib/ai-protection";
+import { isMockMode } from "@/lib/presentation-coach/service";
+import { sessionFromCookieHeader } from "@/lib/security/session";
+import { usageConfig, usageSummary } from "@/lib/usage/limits";
+import { usageStoreFor } from "@/lib/usage/store";
+
+export const dynamic = "force-dynamic";
+
+/** Teacher-only usage summary. Read-only: limits and the kill switch are environment variables. */
+export async function GET(request: NextRequest) {
+  const env = process.env;
+  const session = sessionFromCookieHeader(request.headers.get("cookie"), env);
+  if (session?.role !== "teacher") {
+    return NextResponse.json({ error: "Teacher access only.", code: "teacher_required" }, { status: 401 });
+  }
+  const store = usageStoreFor(env);
+  try {
+    const summary = await usageSummary(store, usageConfig(env), Object.keys(AI_FEATURES));
+    return NextResponse.json({
+      ...summary,
+      featureLabels: Object.fromEntries(Object.entries(AI_FEATURES).map(([k, v]) => [k, v.label])),
+      mode: aiDisabled(env) ? "disabled" : isMockMode(env) ? "practice" : "live",
+      setupProblem: isMockMode(env) ? null : liveSetupProblem(env, store),
+    });
+  } catch {
+    return NextResponse.json({ error: "Usage data is unavailable right now." }, { status: 503 });
+  }
+}

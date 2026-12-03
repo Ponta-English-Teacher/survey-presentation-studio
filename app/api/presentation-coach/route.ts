@@ -1,38 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-import { createOpenAIClient, guardAiRequest } from "@/lib/ai-guard";
-import { isCoachRequest, runCoach, type ChatClient } from "@/lib/presentation-coach/service";
+import { NextRequest } from "next/server";
+import { protectAiRoute } from "@/lib/ai-protection";
+import { buildCoachPrompt, COACH_SYSTEM_PROMPT } from "@/lib/presentation-coach/prompt";
+import { isCoachRequest, runCoach } from "@/lib/presentation-coach/service";
+import type { CoachRequest } from "@/lib/presentation-coach/types";
 
 /**
  * AI Presentation Coach. Called only when the student presses the button.
- * Without OPENAI_API_KEY (or with AI_MOCK=1) it answers with the free,
- * deterministic mock coach — no paid request is made.
+ * Protected by lib/ai-protection (access code, limits, kill switch).
+ * Practice mode (no OPENAI_API_KEY, or AI_MOCK=1) answers for free.
  */
 export async function POST(request: NextRequest) {
-  const refused = guardAiRequest(request, 1_000_000);
-  if (refused) return refused;
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-  if (!isCoachRequest(body)) {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-
-  try {
-    const advice = await runCoach(body, {
-      env: process.env,
-      createClient: () => createOpenAIClient() as unknown as ChatClient,
-    });
-    return NextResponse.json(advice);
-  } catch (error) {
-    console.error("Presentation coach error:", error);
-    if (error instanceof OpenAI.APIError) {
-      return NextResponse.json({ error: `AI service error: ${error.message}` }, { status: error.status ?? 500 });
-    }
-    return NextResponse.json({ error: "The coach could not answer. Please try again." }, { status: 500 });
-  }
+  return protectAiRoute<CoachRequest, unknown>(request, {
+    feature: "coach",
+    maxBodyBytes: 1_000_000,
+    parse: (body) => (isCoachRequest(body) ? body : null),
+    invalidMessage: "Invalid request.",
+    promptChars: (req) => COACH_SYSTEM_PROMPT.length + buildCoachPrompt(req).length,
+    run: (req, ctx) => runCoach(req, { ...ctx, env: ctx.mode === "mock" ? { ...ctx.env, AI_MOCK: "1" } : ctx.env }),
+  });
 }

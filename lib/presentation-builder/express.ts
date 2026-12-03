@@ -7,8 +7,8 @@
  * opinion clearly marked as opinion. The student accepts, edits or rejects.
  */
 import { addTexts, checkClaims, emptyIndex } from "../presentation-coach/claims";
-import type { ChatClient, Env } from "../presentation-coach/service";
-import { isMockMode } from "../presentation-coach/service";
+import type { RunOptions } from "../presentation-coach/service";
+import { isMockMode, modelFor } from "../presentation-coach/service";
 
 export const MAX_COMMENT_CHARS = 1000;
 
@@ -134,14 +134,15 @@ export function checkSuggestion(suggestion: string, req: ExpressRequest): "empty
   return null;
 }
 
-export const EXPRESS_MODEL = "gpt-4o";
+export const EXPRESS_MAX_OUTPUT_TOKENS = 400;
 
-export async function runExpress(req: ExpressRequest, opts: { env: Env; createClient: () => ChatClient }): Promise<ExpressResult> {
+export async function runExpress(req: ExpressRequest, opts: RunOptions): Promise<ExpressResult> {
   if (isMockMode(opts.env)) return mockExpress(req);
   const client = opts.createClient();
   const response = await client.chat.completions.create({
-    model: EXPRESS_MODEL,
+    model: opts.model ?? modelFor(opts.env),
     temperature: 0.2,
+    max_completion_tokens: opts.maxOutputTokens ?? EXPRESS_MAX_OUTPUT_TOKENS,
     messages: [
       { role: "system", content: EXPRESS_SYSTEM_PROMPT },
       { role: "user", content: buildExpressPrompt(req) },

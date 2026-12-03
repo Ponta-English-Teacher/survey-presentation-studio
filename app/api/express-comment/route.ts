@@ -1,38 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-import { createOpenAIClient, guardAiRequest } from "@/lib/ai-guard";
-import { isExpressRequest, runExpress } from "@/lib/presentation-builder/express";
-import type { ChatClient } from "@/lib/presentation-coach/service";
+import { NextRequest } from "next/server";
+import { protectAiRoute } from "@/lib/ai-protection";
+import { buildExpressPrompt, EXPRESS_SYSTEM_PROMPT, isExpressRequest, runExpress, type ExpressRequest } from "@/lib/presentation-builder/express";
 
 /**
- * "Help Me Express This in English" — called only when the student presses the button.
- * Without OPENAI_API_KEY (or with AI_MOCK=1) the free practice version answers.
+ * "Help Me Express This in English". Called only when the student presses the button.
+ * Protected by lib/ai-protection (access code, limits, kill switch).
  */
 export async function POST(request: NextRequest) {
-  const refused = guardAiRequest(request, 50_000);
-  if (refused) return refused;
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-  if (!isExpressRequest(body)) {
-    return NextResponse.json({ error: "Please write a comment first (up to 1,000 characters)." }, { status: 400 });
-  }
-
-  try {
-    const result = await runExpress(body, {
-      env: process.env,
-      createClient: () => createOpenAIClient() as unknown as ChatClient,
-    });
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error("Express comment error:", error);
-    if (error instanceof OpenAI.APIError) {
-      return NextResponse.json({ error: `AI service error: ${error.message}` }, { status: error.status ?? 500 });
-    }
-    return NextResponse.json({ error: "Could not get a suggestion. Please try again." }, { status: 500 });
-  }
+  return protectAiRoute<ExpressRequest, unknown>(request, {
+    feature: "express",
+    maxBodyBytes: 50_000,
+    parse: (body) => (isExpressRequest(body) ? body : null),
+    invalidMessage: "Please write a comment first (up to 1,000 characters).",
+    promptChars: (req) => EXPRESS_SYSTEM_PROMPT.length + buildExpressPrompt(req).length,
+    run: (req, ctx) => runExpress(req, { ...ctx, env: ctx.mode === "mock" ? { ...ctx.env, AI_MOCK: "1" } : ctx.env }),
+  });
 }

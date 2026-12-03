@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
-import { guardAiRequest, lazyOpenAIClient } from "@/lib/ai-guard";
+import { guardAiRequest, lazyOpenAIClient, legacyAiDisabled } from "@/lib/ai-guard";
 import type { ResearchContext } from "@/lib/research-context";
 import { formatContextForPrompt } from "@/lib/research-context";
 import type { SlideDraft, SlideBlueprint, PresentationBlueprint } from "@/lib/blueprint";
@@ -201,7 +201,9 @@ function mergeDraftsWithAI(
 
 // ── Route handler ─────────────────────────────────────────────────────────────
 
-export async function POST(request: NextRequest) {
+// Original handler, kept for reference. It is not exported, so it can never run.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function legacyPost(request: NextRequest) {
   const refused = guardAiRequest(request, 1000000);
   if (refused) return refused;
 
@@ -269,4 +271,9 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+/** Retired (Phase 5): not part of the four-stage workflow, so its paid AI call is disabled. */
+export async function POST() {
+  return legacyAiDisabled();
 }

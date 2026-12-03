@@ -12,6 +12,7 @@ import {
   StorySection,
   WhatWeCanSaySection,
 } from "@/components/coach/CoachSections";
+import AccessCodeForm from "@/components/AccessCodeForm";
 
 type Tab = "recommended" | "say" | "compare" | "story";
 
@@ -38,6 +39,7 @@ export default function CoachPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needAccess, setNeedAccess] = useState(false);
   // null = not chosen yet: default depends on selections, which load from storage after the first render.
   const [chosenTab, setTab] = useState<Tab | null>(null);
 
@@ -76,7 +78,12 @@ export default function CoachPage() {
         body: JSON.stringify(request),
       });
       const data = await res.json();
+      if (res.status === 401 && data.code === "access_required") {
+        setNeedAccess(true);
+        return;
+      }
       if (!res.ok) throw new Error(data.error ?? "The coach could not answer.");
+      setNeedAccess(false);
       setCoachAdvice(data as CoachAdvice);
       setTab(request.findings.length > 0 ? "say" : "recommended");
     } catch (err) {
@@ -168,6 +175,8 @@ export default function CoachPage() {
             {loading ? "The coach is thinking…" : coachAdvice ? "Ask the coach again" : "Ask the AI Coach"}
           </button>
         </section>
+
+        {needAccess && <AccessCodeForm onSuccess={askCoach} />}
 
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">

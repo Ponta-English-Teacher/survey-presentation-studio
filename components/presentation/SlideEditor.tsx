@@ -12,6 +12,7 @@ import { GUIDING_QUESTIONS, hasCommentBox, needsComment } from "@/lib/presentati
 import ExportableChart from "@/components/explorer/ExportableChart";
 import QuestionResult, { BasisLine } from "@/components/explorer/QuestionResult";
 import ComparisonView from "@/components/explorer/ComparisonView";
+import AccessCodeForm from "@/components/AccessCodeForm";
 
 // ── Chart (reuses the Data Explorer chart and its export buttons) ────────────
 
@@ -144,6 +145,7 @@ function CommentBox({ slide, facts, onChange }: { slide: PlanSlide; facts: strin
   const [result, setResult] = useState<ExpressResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previous, setPrevious] = useState<string | null>(null);
+  const [needAccess, setNeedAccess] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const required = needsComment(slide);
 
@@ -158,7 +160,12 @@ function CommentBox({ slide, facts, onChange }: { slide: PlanSlide; facts: strin
         body: JSON.stringify({ text: slide.comment, slideTitle: slide.title, facts }),
       });
       const data = await res.json();
+      if (res.status === 401 && data.code === "access_required") {
+        setNeedAccess(true);
+        return;
+      }
       if (!res.ok) throw new Error(data.error ?? "Could not get a suggestion.");
+      setNeedAccess(false);
       setResult(data as ExpressResult);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not get a suggestion.");
@@ -223,6 +230,8 @@ function CommentBox({ slide, facts, onChange }: { slide: PlanSlide; facts: strin
           </button>
         )}
       </div>
+
+      {needAccess && <AccessCodeForm compact onSuccess={help} />}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 

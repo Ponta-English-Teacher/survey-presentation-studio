@@ -21,7 +21,20 @@ import OpenAI from "openai";
  */
 
 export function createOpenAIClient(): OpenAI {
-  return new OpenAI({ maxRetries: 0 });
+  // No automatic retries (a failure never becomes several paid requests) and a firm timeout.
+  return new OpenAI({ maxRetries: 0, timeout: 60_000 });
+}
+
+/**
+ * Legacy endpoints (old Builder, PDF Review, Speaker Notes, finding
+ * interpretation) are not part of the four-stage workflow. Their paid AI
+ * calls are disabled; the original handlers are kept in the files for reference.
+ */
+export function legacyAiDisabled(): NextResponse {
+  return NextResponse.json(
+    { error: "This feature has been retired. It is no longer part of the app.", code: "retired" },
+    { status: 410 }
+  );
 }
 
 /**

@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isMockMode } from "@/lib/presentation-coach/service";
+import { codeMatches, cookieOptions, createSessionToken, SESSION_COOKIE, sessionFromCookieHeader, type Role } from "@/lib/security/session";
+import { keys } from "@/lib/usage/limits";
+import { usageStoreFor } from "@/lib/usage/store";
+
+/** Failed or successful code attempts allowed per client per hour (brute-force protection). */
+const ATTEMPTS_PER_HOUR = 20;
+
+function clientKey(request: NextRequest): string {
+  return (request.headers.get("x-forwarded-for")?.split(",")[0] ?? request.headers.get("x-real-ip") ?? "unknown").trim();
+}
+
+/** Whether an access code is needed, and whether this browser already has access. */
+export async function GET(request: NextRequest) {
+  const env = process.env;
+  const session = sessionFromCookieHeader(request.headers.get("cookie"), env);
+  return NextResponse.json({
+    required: Boolean(env.CLASSROOM_ACCESS_CODE),
+    role: session?.role ?? null,
+    practice: isMockMode(env),
+  });
+}
+
+/** Exchanges the classroom (or teacher) code for a signed session cookie. */
+export async function POST(request: NextRequest) {
+  const env = process.env;
+  let body: { code?: unknown; role?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  const role: Role = body.role === "teacher" ? "teacher" : "student";
+  const configured = role === "teacher" ? env.TEACHER_ACCESS_CODE : env.CLASSROOM_ACCESS_CODE;
+  if (!configured) return NextResponse.json({ error: "Access codes are not set up yet." }, { status: 503 });
+
+  const store = usageStoreFor(env);
+  try {
+    const hour = new Date().toISOString().slice(0, 13);
+    const attempts = await store.incr(keys.login(clientKey(request), hour), 1, 3600);
+    if (attempts > ATTEMPTS_PER_HOUR) {
+      return NextResponse.json({ error: "Too many attempts. Please wait an hour and try again." }, { status: 429 });
+    }
+  } catch {
+    // If the store is down we still check the code; the AI routes themselves fail closed.
+  }
+
+  if (!codeMatches(body.code, configured)) {
+    return NextResponse.json({ error: "That code is not correct." }, { status: 401 });
+  }
+  const created = createSessionToken(role, env);
+  if (!created) return NextResponse.json({ error: "Access is not set up yet (missing SESSION_SECRET)." }, { status: 503 });
+
+  const res = NextResponse.json({ ok: true, role });
+  res.cookies.set(SESSION_COOKIE, created.token, cookieOptions(env));
+  return res;
+}
+
+/** Signs out (removes the session cookie). */
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(SESSION_COOKIE, "", { ...cookieOptions(process.env), maxAge: 0 });
+  return res;
+}

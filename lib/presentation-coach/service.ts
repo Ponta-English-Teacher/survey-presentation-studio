@@ -20,25 +20,38 @@ export function isMockMode(env: Env): boolean {
 export interface ChatClient {
   chat: {
     completions: {
-      create(args: unknown): Promise<{ choices: { message: { content: string | null } }[] }>;
+      create(args: unknown): Promise<{
+        choices: { message: { content: string | null } }[];
+        usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+      }>;
     };
   };
 }
 
-export const COACH_MODEL = "gpt-4o";
+/** Model from OPENAI_MODEL (default gpt-4o). */
+export function modelFor(env: Env): string {
+  return env.OPENAI_MODEL || "gpt-4o";
+}
 
-export async function runCoach(
-  req: CoachRequest,
-  opts: { env: Env; createClient: () => ChatClient; now?: Date }
-): Promise<CoachAdvice> {
+export const COACH_MAX_OUTPUT_TOKENS = 3000;
+
+export interface RunOptions {
+  env: Env;
+  createClient: () => ChatClient;
+  model?: string;
+  maxOutputTokens?: number;
+}
+
+export async function runCoach(req: CoachRequest, opts: RunOptions & { now?: Date }): Promise<CoachAdvice> {
   const fallback = mockCoachResponse(req);
   if (isMockMode(opts.env)) {
     return normalizeAdvice(fallback, req, { source: "mock", now: opts.now });
   }
   const client = opts.createClient();
   const response = await client.chat.completions.create({
-    model: COACH_MODEL,
+    model: opts.model ?? modelFor(opts.env),
     temperature: 0.4,
+    max_completion_tokens: opts.maxOutputTokens ?? COACH_MAX_OUTPUT_TOKENS,
     messages: [
       { role: "system", content: COACH_SYSTEM_PROMPT },
       { role: "user", content: buildCoachPrompt(req) },
