@@ -9,6 +9,7 @@ import type { AdviceFinding, AdviceResult } from "@/lib/advice/types";
 import ExportableChart from "@/components/explorer/ExportableChart";
 import QuestionResult, { BasisLine } from "@/components/explorer/QuestionResult";
 import ComparisonView from "@/components/explorer/ComparisonView";
+import NarrationPanel from "./NarrationPanel";
 
 export function CopyButton({ text, label = "Copy", className = "" }: { text: string; label?: string; className?: string }) {
   const [done, setDone] = useState(false);
@@ -195,6 +196,8 @@ export function FindingCard({ finding, index, dataset, advice }: { finding: Advi
             )}
           </section>
         )}
+
+        <NarrationPanel finding={finding} index={index} />
       </div>
     </article>
   );

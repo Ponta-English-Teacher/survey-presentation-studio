@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/components/shell/SessionProvider";
+import ProjectButtons from "@/components/shell/ProjectButtons";
 
 // Three simple stages: set up, look at the data, get AI advice.
 const STAGES = [
@@ -24,8 +25,8 @@ export default function StageNav() {
 
   return (
     <nav className="bg-white border-b border-gray-200">
-      <div className="max-w-5xl mx-auto px-4">
-        <ol className="flex items-stretch overflow-x-auto">
+      <div className="max-w-5xl mx-auto px-4 flex items-center gap-3">
+        <ol className="flex flex-1 min-w-0 items-stretch overflow-x-auto">
           {STAGES.map((stage) => {
             const active = pathname === stage.href;
             const available = stageAvailable(stage.href, session);
@@ -77,6 +78,7 @@ export default function StageNav() {
             );
           })}
         </ol>
+        <ProjectButtons />
       </div>
     </nav>
   );

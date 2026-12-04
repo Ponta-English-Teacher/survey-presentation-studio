@@ -9,6 +9,7 @@ import type { ResearchContext } from "@/lib/research-context";
 import { useSession } from "@/components/shell/SessionProvider";
 import ClassroomNotice from "@/components/ClassroomNotice";
 import UploadArea from "@/components/UploadArea";
+import ProjectButtons from "@/components/shell/ProjectButtons";
 import ResearchSetup from "@/components/ResearchSetup";
 import ResearchContextForm from "@/components/ResearchContextForm";
 import QuestionTypePanel from "@/components/setup/QuestionTypePanel";
@@ -95,6 +96,12 @@ export default function Home() {
 
         <ClassroomNotice />
         <UploadArea onFile={handleFile} />
+        {!base && (
+          <div className="flex items-center justify-center gap-2 text-sm text-gray-500 -mt-2">
+            <span>Continuing earlier work?</span>
+            <ProjectButtons openOnly />
+          </div>
+        )}
 
         {loading && <p className="text-center text-gray-500 animate-pulse">Reading CSV…</p>}
         {error && (

@@ -7,6 +7,7 @@ import type { SpeakerNotes } from "./speaker-notes";
 import type { OverrideMap } from "./engine/types";
 import type { SelectedFinding } from "./explorer/findings";
 import type { AdviceResult } from "./advice/types";
+import type { NarrationWork } from "./advice/narration";
 
 // The subset of session state that can be serialized to localStorage.
 // Derived values (allPivots, findings) are excluded — they are recomputed
@@ -29,6 +30,8 @@ export interface SessionStorable {
   selectedFindings?: SelectedFinding[];    // Data Explorer selections, in presentation order
   // AI Presentation Advice (whole survey)
   advice?: AdviceResult | null;
+  /** "Develop Your Narration" work, by finding number. */
+  narrations?: Record<string, NarrationWork>;
 }
 
 const STORAGE_KEY = "survey-session-v7";

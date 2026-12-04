@@ -17,6 +17,8 @@ import type { PresentationFinding } from "@/lib/findings";
 import { discoverFindings } from "@/lib/findings";
 import type { CoachRec } from "@/lib/coach";
 import type { AdviceResult } from "@/lib/advice/types";
+import type { NarrationWork } from "@/lib/advice/narration";
+import type { ProjectState } from "@/lib/project";
 import type { ResearchContext } from "@/lib/research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
@@ -57,6 +59,8 @@ export interface SessionContextValue {
 
   /** AI Presentation Advice about the whole survey, kept until the student asks again. */
   advice: AdviceResult | null;
+  /** The student's narration work for each finding of the current advice (by finding number). */
+  narrations: Record<string, NarrationWork>;
 
   // Legacy coach state — still read by the old Builder/Review/Notes until Phase 4
   coachRec: CoachRec | null;
@@ -85,7 +89,11 @@ export interface SessionContextValue {
   moveFinding: (id: string, delta: -1 | 1) => void;
   /** Replaces the selected findings with these, in this order (existing evidence is reused). */
   setFindingOrder: (refs: FindingRef[]) => void;
+  /** New advice replaces the old one and its narration work. */
   setAdvice: (advice: AdviceResult | null) => void;
+  setNarration: (key: string, work: NarrationWork) => void;
+  /** Restores a saved project (no AI request). */
+  loadProject: (p: ProjectState) => void;
   toggleSelected: (id: string) => void;
   setCoachRec: (rec: CoachRec) => void;
   setRecommendedOrder: (ids: string[]) => void;
@@ -125,6 +133,7 @@ export default function SessionProvider({
   const [overrides, setOverrides] = useState<OverrideMap>({});
   const [findingList, setFindingList] = useState<SelectedFinding[]>([]);
   const [advice, setAdviceState] = useState<AdviceResult | null>(null);
+  const [narrations, setNarrations] = useState<Record<string, NarrationWork>>({});
 
   // Rehydrate from localStorage on first mount
   useEffect(() => {
@@ -144,6 +153,7 @@ export default function SessionProvider({
     if (stored.overrides) setOverrides(stored.overrides);
     if (stored.selectedFindings?.length) setFindingList(stored.selectedFindings);
     if (stored.advice) setAdviceState(stored.advice);
+    if (stored.narrations) setNarrations(stored.narrations);
   }, []);
 
   // Analysis engine: every column becomes a question; manual corrections applied.
@@ -180,8 +190,9 @@ export default function SessionProvider({
       overrides,
       selectedFindings,
       advice,
+      narrations,
     });
-  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice]);
+  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice, narrations]);
 
   // Derived values
   const allPivots = useMemo<PivotTable[]>(() => {
@@ -210,6 +221,7 @@ export default function SessionProvider({
     setOverrides({});
     setFindingList([]);
     setAdviceState(null);
+    setNarrations({});
   }, []);
 
   const setOverride = useCallback((header: string, override: QuestionOverride | null) => {
@@ -251,6 +263,29 @@ export default function SessionProvider({
 
   const setAdvice = useCallback((a: AdviceResult | null) => {
     setAdviceState(a);
+    setNarrations({});
+  }, []);
+
+  const setNarration = useCallback((key: string, work: NarrationWork) => {
+    setNarrations((prev) => ({ ...prev, [key]: work }));
+  }, []);
+
+  const loadProject = useCallback((p: ProjectState) => {
+    setBaseState(p.base);
+    setFileName(p.fileName);
+    setOverrides(p.overrides);
+    setResearchContextState(p.researchContext);
+    setAdviceState(p.advice);
+    setNarrations(p.narrations);
+    setCauseColumnsState([]);
+    setResultColumnsState([]);
+    setSelectedIds(new Set());
+    setCoachRecState(null);
+    setRecommendedOrderState([]);
+    setBlueprintState(null);
+    setReviewState(null);
+    setSpeakerNotesState(null);
+    setFindingList([]);
   }, []);
 
   const setCauseColumns = useCallback((cols: string[]) => {
@@ -331,6 +366,7 @@ export default function SessionProvider({
     setOverrides({});
     setFindingList([]);
     setAdviceState(null);
+    setNarrations({});
     clearStoredSession();
   }, []);
 
@@ -344,6 +380,7 @@ export default function SessionProvider({
     profile,
     selectedFindings,
     advice,
+    narrations,
     allPivots,
     findings,
     selectedIds,
@@ -362,6 +399,8 @@ export default function SessionProvider({
     moveFinding,
     setFindingOrder,
     setAdvice,
+    setNarration,
+    loadProject,
     toggleSelected,
     setCoachRec,
     setRecommendedOrder,
