@@ -37,7 +37,8 @@ function EnglishHelp() {
         body: JSON.stringify({ text, slideTitle: "My own comment", facts: [] }),
       });
       const data = await res.json();
-      if (res.status === 401 && data.code === "access_required") return setNeedAccess(true);
+      if (res.status === 401 && data.code === "access_required")
+        return setNeedAccess(true);
       if (!res.ok) throw new Error(data.error ?? "Could not get a suggestion.");
       setNeedAccess(false);
       setResult(data as ExpressResult);
@@ -51,8 +52,9 @@ function EnglishHelp() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-600">
-        Write your own idea or opinion (English or Japanese). The AI will help you say <em>your</em> idea in natural English — it will not add
-        new ideas.
+        Write your own idea or opinion (English or Japanese). The AI will help
+        you say <em>your</em> idea in natural English — it will not add new
+        ideas.
       </p>
       <textarea
         value={text}
@@ -76,11 +78,15 @@ function EnglishHelp() {
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-1">
           {result.suggestion && (
             <div className="flex items-start gap-3">
-              <p className="flex-1 text-[15px] text-gray-900">{result.suggestion}</p>
+              <p className="flex-1 text-[15px] text-gray-900">
+                {result.suggestion}
+              </p>
               <CopyButton text={result.suggestion} />
             </div>
           )}
-          {result.note && <p className="text-xs text-gray-500">{result.note}</p>}
+          {result.note && (
+            <p className="text-xs text-gray-500">{result.note}</p>
+          )}
         </div>
       )}
     </div>
@@ -98,17 +104,29 @@ export default function AdvicePage() {
 
   // Built locally from the data; nothing is sent until the button is pressed.
   const request = useMemo(
-    () => (dataset && profile ? buildAdviceRequest(dataset, profile, researchContext) : null),
-    [dataset, profile, researchContext]
+    () =>
+      dataset && profile
+        ? buildAdviceRequest(dataset, profile, researchContext)
+        : null,
+    [dataset, profile, researchContext],
   );
-  const gamma = useMemo(() => (dataset && advice ? gammaPrompt(dataset, advice, researchContext) : ""), [dataset, advice, researchContext]);
+  const gamma = useMemo(
+    () =>
+      dataset && advice ? gammaPrompt(dataset, advice, researchContext) : "",
+    [dataset, advice, researchContext],
+  );
 
   if (!dataset || !profile || !request) {
     return (
       <main className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center space-y-3 px-4">
-          <p className="text-gray-600 text-sm">No survey data found. Please upload a CSV first.</p>
-          <Link href="/" className="inline-block text-sm font-medium text-blue-600 hover:text-blue-800">
+          <p className="text-gray-600 text-sm">
+            No survey data found. Please upload a CSV first.
+          </p>
+          <Link
+            href="/"
+            className="inline-block text-sm font-medium text-blue-600 hover:text-blue-800"
+          >
             ← Back to Research Setup
           </Link>
         </div>
@@ -124,14 +142,26 @@ export default function AdvicePage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/advice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) });
+      const res = await fetch("/api/advice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
       const data = await res.json();
-      if (res.status === 401 && data.code === "access_required") return setNeedAccess(true);
-      if (!res.ok) throw new Error(data.error ?? "The AI could not answer. Please try again.");
+      if (res.status === 401 && data.code === "access_required")
+        return setNeedAccess(true);
+      if (!res.ok)
+        throw new Error(
+          data.error ?? "The AI could not answer. Please try again.",
+        );
       setNeedAccess(false);
       setAdvice(data as AdviceResult);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The AI could not answer. Please try again.");
+      setError(
+        e instanceof Error
+          ? e.message
+          : "The AI could not answer. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -141,26 +171,38 @@ export default function AdvicePage() {
     <main className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-10 space-y-6">
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold text-gray-900">AI Presentation Advice</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            AI Presentation Advice
+          </h1>
           <p className="text-gray-500 text-sm">
-            The AI reads your whole survey — every question, plus comparisons the app calculates automatically — and tells you what is
-            interesting and what you could say. You decide what to use.
+            The AI reads your whole survey — every question, plus comparisons
+            the app calculates automatically — and tells you what is interesting
+            and what you could say. You decide what to use.
           </p>
         </header>
 
         <section className="bg-white border border-gray-200 rounded-xl px-5 py-4 text-sm space-y-1">
           <p>
-            <span className="text-gray-400 inline-block w-36">Research question</span>
-            {ctx.researchQuestion || <span className="text-amber-700">Not set — the advice is better with a research question.</span>}
+            <span className="text-gray-400 inline-block w-36">
+              Research question
+            </span>
+            {ctx.researchQuestion || (
+              <span className="text-amber-700">
+                Not set — the advice is better with a research question.
+              </span>
+            )}
           </p>
           {ctx.hypothesis && (
             <p>
-              <span className="text-gray-400 inline-block w-36">Hypothesis</span>
+              <span className="text-gray-400 inline-block w-36">
+                Hypothesis
+              </span>
               {ctx.hypothesis}
             </p>
           )}
           <p className="text-xs text-gray-400 pt-1">
-            {profile.respondents} respondents · {request.questions.length} questions · {request.comparisons.length} comparisons calculated ·{" "}
+            {profile.respondents} respondents · {request.questions.length}{" "}
+            questions · {request.comparisons.length} comparisons calculated ·{" "}
             <Link href="/" className="text-blue-600 hover:text-blue-800">
               Edit research setup
             </Link>
@@ -170,16 +212,22 @@ export default function AdvicePage() {
         <section className="rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white p-6 flex flex-col sm:flex-row sm:items-center gap-4 shadow-sm">
           <div className="flex-1">
             <p className="text-lg font-semibold">
-              {loading ? "Reading your whole survey…" : advice ? (stale ? "Your data or question has changed" : "Your advice is ready") : "Get advice about your survey"}
+              {loading
+                ? "Reading your whole survey…"
+                : advice
+                  ? stale
+                    ? "Your data or question has changed"
+                    : "Your advice is ready"
+                  : "Get advice about your survey"}
             </p>
             <p className="text-sm text-blue-100">
               {loading
-                ? "This usually takes 30–90 seconds. Please keep this page open."
+                ? "The AI reads everything carefully — this usually takes 1–2 minutes. Please keep this page open."
                 : advice
-                ? stale
-                  ? "Press the button for advice that matches your current data."
-                  : "Read it below and copy what you want to use."
-                : "One click. No need to choose questions first."}
+                  ? stale
+                    ? "Press the button for advice that matches your current data."
+                    : "Read it below and copy what you want to use."
+                  : "One click. No need to choose questions first."}
             </p>
           </div>
           <button
@@ -188,7 +236,9 @@ export default function AdvicePage() {
             disabled={loading}
             className="flex-shrink-0 inline-flex items-center justify-center gap-2 text-sm font-semibold px-5 py-3 rounded-xl bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-70 shadow"
           >
-            {loading && <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />}
+            {loading && (
+              <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
+            )}
             {loading ? "Working…" : advice ? "Get new advice" : "Get AI advice"}
           </button>
         </section>
@@ -197,7 +247,11 @@ export default function AdvicePage() {
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
             {error}{" "}
-            <button type="button" onClick={getAdvice} className="font-medium underline">
+            <button
+              type="button"
+              onClick={getAdvice}
+              className="font-medium underline"
+            >
               Try again
             </button>
           </div>
@@ -211,27 +265,46 @@ export default function AdvicePage() {
               </p>
             )}
 
-            <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Overall</h2>
-              {advice.overview && <p className="text-[16px] text-gray-900 leading-relaxed">{advice.overview}</p>}
-              {advice.hypothesis.verdict !== "no hypothesis" && advice.hypothesis.explanation && (
-                <p className="text-[15px] text-gray-700 leading-relaxed">
-                  <span className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full ${VERDICT_STYLE[advice.hypothesis.verdict] ?? "bg-gray-100"}`}>
-                    Hypothesis: {advice.hypothesis.verdict}
-                  </span>
-                  {advice.hypothesis.explanation}
-                </p>
-              )}
-            </section>
+            {(advice.overview || advice.hypothesis.explanation) && (
+              <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-3">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+                  Overall
+                </h2>
+                {advice.overview && (
+                  <p className="text-[16px] text-gray-900 leading-relaxed">
+                    {advice.overview}
+                  </p>
+                )}
+                {advice.hypothesis.verdict !== "no hypothesis" &&
+                  advice.hypothesis.explanation && (
+                    <p className="text-[15px] text-gray-700 leading-relaxed">
+                      <span
+                        className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full ${VERDICT_STYLE[advice.hypothesis.verdict] ?? "bg-gray-100"}`}
+                      >
+                        Hypothesis: {advice.hypothesis.verdict}
+                      </span>
+                      {advice.hypothesis.explanation}
+                    </p>
+                  )}
+              </section>
+            )}
 
             <div className="space-y-6">
               {advice.findings.map((f, i) => (
-                <FindingCard key={i} finding={f} index={i} dataset={dataset} advice={advice} />
+                <FindingCard
+                  key={i}
+                  finding={f}
+                  index={i}
+                  dataset={dataset}
+                  advice={advice}
+                />
               ))}
             </div>
 
             <section className="bg-white border border-gray-200 rounded-2xl p-5 space-y-3">
-              <h2 className="text-base font-semibold text-gray-900">Presentation tools (optional)</h2>
+              <h2 className="text-base font-semibold text-gray-900">
+                Presentation tools (optional)
+              </h2>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
@@ -244,7 +317,9 @@ export default function AdvicePage() {
                     type="button"
                     onClick={() => setTool(tool === id ? null : id)}
                     className={`text-sm font-medium px-3 py-1.5 rounded-lg border ${
-                      tool === id ? "bg-blue-600 border-blue-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                      tool === id
+                        ? "bg-blue-600 border-blue-600 text-white"
+                        : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
                     }`}
                   >
                     {label}
@@ -256,11 +331,20 @@ export default function AdvicePage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm text-gray-600">
-                      Slide titles, key facts and exact chart data for Gamma or Felo. It does not write your speech.
+                      Slide titles, key facts and exact chart data for Gamma or
+                      Felo. It does not write your speech.
                     </p>
-                    <CopyButton text={gamma} label="Copy prompt" className="text-sm text-blue-600" />
+                    <CopyButton
+                      text={gamma}
+                      label="Copy prompt"
+                      className="text-sm text-blue-600"
+                    />
                   </div>
-                  <textarea readOnly value={gamma} className="w-full h-72 text-xs font-mono border border-gray-200 rounded-lg p-3 bg-gray-50" />
+                  <textarea
+                    readOnly
+                    value={gamma}
+                    className="w-full h-72 text-xs font-mono border border-gray-200 rounded-lg p-3 bg-gray-50"
+                  />
                 </div>
               )}
             </section>

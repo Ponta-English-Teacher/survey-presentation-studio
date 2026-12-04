@@ -162,7 +162,7 @@ function mentions(text: string, label: string): boolean {
   // Flexible spacing around "/" and between words ("daily/several times a week" = "Daily / Several times a week").
   const pattern = l
     .split(/\s*\/\s*/)
-    .map((part) => part.split(/\s+/).map(escapeRe).join("\\s+"))
+    .map((part) => part.split(/[\s-]+/).map(escapeRe).join("[\\s-]+"))
     .join("\\s*/\\s*");
   return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(text);
 }
@@ -188,7 +188,7 @@ function applyMasks(text: string, masks: string[]): string {
 }
 
 /** Clause boundaries: a claim's answer / group must be named in its own clause. */
-const CLAUSE_BREAK = /;|:|,\s*(?=(?:compared with|while|whereas|and|but)\b)|\bcompared (?:with|to)\b|\bthan\b|\bvs\.?(?=\s)|\bversus\b/gi;
+const CLAUSE_BREAK = /[.?!](?=\s)|;|:|,\s*(?=(?:compared with|while|whereas|and|but)\b)|\bcompared (?:with|to)\b|\bthan\b|\bvs\.?(?=\s)|\bversus\b/gi;
 
 function clauses(text: string): { start: number; end: number }[] {
   const out: { start: number; end: number }[] = [];
@@ -204,19 +204,26 @@ function clauses(text: string): { start: number; end: number }[] {
 }
 
 function matchesCategory(candidates: Atom[], clause: string, idx: EvidenceIndex): boolean {
-  const groups = [...new Set(idx.groupLabels)].filter((g) => mentions(clause, g));
+  // A merged group may be shortened ("Daily/Several-times users" for "Daily / Several times a week"):
+  // naming its first part is enough.
+  const groups = [...new Set(idx.groupLabels)].filter((g) => mentions(clause, g) || (g.includes(" / ") && mentions(clause, g.split(" / ")[0])));
   // A label that names a group (e.g. "Male" in a comparison by gender) counts as a group, not an answer.
   // Words that are only part of a named group (e.g. "Daily" in "Daily / Several times a week") are not answers.
   const groupText = groups.join(" | ");
   const answers = [...new Set(idx.answerLabels)].filter((a) => !groups.includes(a) && mentions(clause, a) && !mentions(groupText, a));
   const rating = ratingMentions(clause);
   return candidates.some((a) => {
-    if (groups.length > 0 && a.group !== undefined && !groups.includes(a.group)) return false;
+    const numeric = a.labels.length > 0 && a.labels.every((l) => /^\d$/.test(l));
+    const sameRating = !!rating && numeric && a.labels.length === rating.length && a.labels.every((l) => rating.includes(l));
+    // "rated 4–5" names ratings; it is a group only in comparisons grouped by that rating.
+    const ratingWordsOnly = groups.length > 0 && groups.every((g) => /^Rated\s/i.test(g));
+    if (groups.length > 0 && a.group !== undefined && !groups.includes(a.group) && !(ratingWordsOnly && sameRating)) {
+      // "Yes" can be a group in one comparison and the answer in another.
+      if (!groups.some((g) => a.labels.includes(g))) return false;
+    }
     if (answers.length > 0 && a.labels.length > 0 && !a.labels.some((l) => answers.includes(l))) return false;
     // "rated trust as 3" must be about the answer 3, not about 4–5.
-    if (rating && a.labels.length > 0 && a.labels.every((l) => /^\d$/.test(l))) {
-      if (!(a.labels.length === rating.length && a.labels.every((l) => rating.includes(l)))) return false;
-    }
+    if (rating && numeric && !sameRating) return false;
     return true;
   });
 }
