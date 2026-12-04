@@ -23,8 +23,9 @@ import { usageStoreFor, type Env, type UsageStore } from "./usage/store";
 export type AiFeature = "advice" | "express";
 
 export const AI_FEATURES: Record<AiFeature, { label: string; maxOutputTokens: number }> = {
-  // Generous on purpose: one complete answer is better than several partial ones.
-  advice: { label: "AI Presentation Advice", maxOutputTokens: 16000 },
+  // Generous on purpose (a reasoning model also spends output tokens on thinking):
+  // one complete answer is better than several partial ones.
+  advice: { label: "AI Presentation Advice", maxOutputTokens: 24000 },
   express: { label: "Help Me Say It in English", maxOutputTokens: 600 },
 };
 
@@ -51,6 +52,17 @@ export interface ProtectOptions<I, O> {
 }
 
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status });
+
+/**
+ * The whole-survey advice needs real reasoning across many questions, so it uses a
+ * stronger model by default (OPENAI_ADVICE_MODEL overrides it). Short English help
+ * keeps the general model (OPENAI_MODEL).
+ */
+export const DEFAULT_ADVICE_MODEL = "gpt-5";
+
+export function featureModel(feature: AiFeature, env: Env, general: string): string {
+  return feature === "advice" ? env.OPENAI_ADVICE_MODEL || DEFAULT_ADVICE_MODEL : general;
+}
 
 export function aiDisabled(env: Env): boolean {
   return env.AI_DISABLED === "1" || env.AI_DISABLED === "true";
@@ -105,7 +117,7 @@ export async function protectAiRoute<I, O>(request: NextRequest | Request, o: Pr
   if (input === null) return json({ error: o.invalidMessage }, 400);
 
   const cfg = usageConfig(env);
-  const ctxBase = { env, model: cfg.model, maxOutputTokens: AI_FEATURES[o.feature].maxOutputTokens };
+  const ctxBase = { env, model: featureModel(o.feature, env, cfg.model), maxOutputTokens: AI_FEATURES[o.feature].maxOutputTokens };
 
   // ── Practice mode: free, deterministic, never calls the AI.
   if (!live) {

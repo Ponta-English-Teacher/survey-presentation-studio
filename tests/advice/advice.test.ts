@@ -103,6 +103,40 @@ describe("checking AI advice", () => {
   it("accepts the comparison numbers in the hypothesis explanation", () => {
     expect(r.hypothesis).toEqual({ verdict: "partly supported", explanation: raw.hypothesis.explanation });
   });
+
+  // Sentences from the first live answer (gpt-4o): correct ones were wrongly removed, and rating numbers must match.
+  it("recognises group labels written without spaces and checks which ratings a number covers", () => {
+    const live = validateAdvice(
+      {
+        overview: "",
+        hypothesis: { verdict: "mixed", explanation: "" },
+        findings: [
+          {
+            title: "t",
+            kind: "comparison",
+            evidence: [
+              "65% of daily/several times a week users would recommend AI",
+              "37.5% of rarely/never users would recommend AI",
+              "43.8% of all respondents rated trust as 2",
+              "43.8% rated their trust 4 or 5.",
+            ],
+            whatWeCanSay: [],
+            discussion: [],
+            graphs: [],
+            writtenAnswers: null,
+          },
+        ],
+      },
+      req,
+      { source: "ai", model: "test" }
+    );
+    expect(live.findings[0].evidence).toEqual([
+      "65% of daily/several times a week users would recommend AI",
+      "37.5% of rarely/never users would recommend AI",
+      "43.8% rated their trust 4 or 5.",
+    ]);
+    expect(live.removed.map((x) => x.text)).toEqual(["43.8% of all respondents rated trust as 2"]);
+  });
 });
 
 describe("practice mode and the slide prompt", () => {
@@ -163,5 +197,14 @@ describe("calling the model (fake client, no network)", () => {
   it("reports a cut-off answer as an error instead of showing partial advice", async () => {
     const { client } = fake("{", "length");
     await expect(runAdvice(req, { mode: "ai", env: {}, model: "gpt-4o", maxOutputTokens: 100, createClient: () => client })).rejects.toThrow(/cut off/);
+  });
+});
+
+describe("model choice", () => {
+  it("uses a stronger model for the whole-survey advice, and the general model for short English help", async () => {
+    const { featureModel } = await import("../../lib/ai-protection");
+    expect(featureModel("advice", {}, "gpt-4o")).toBe("gpt-5");
+    expect(featureModel("advice", { OPENAI_ADVICE_MODEL: "gpt-4.1" }, "gpt-4o")).toBe("gpt-4.1");
+    expect(featureModel("express", {}, "gpt-4o")).toBe("gpt-4o");
   });
 });

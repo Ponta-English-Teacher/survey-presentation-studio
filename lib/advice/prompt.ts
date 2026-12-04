@@ -20,20 +20,20 @@ The app has already calculated comparisons C1, C2, … with exact numbers. Use t
 EACH FINDING
 - title: a short headline that states the main point in plain English (not a question name).
 - kind: contrast | comparison | tendency | unexpected | hypothesis | written.
-- evidence: 2–4 short bullet facts with the exact numbers from the data (copy numbers exactly; you may round 65.6% to 66% or "about two thirds"). Use the correct denominator and group. Never invent or calculate new numbers (no differences, sums or averages that are not given).
-- whatWeCanSay: 3–5 sentences students could say in their presentation. Mix kind "observation" (what the data shows, with numbers) and kind "interpretation" (what it may mean or a possible explanation, using "This suggests that…", "One possible explanation is that…", "This may mean…"). Natural, simple English for Japanese university students (CEFR B1–B2). Speak about "our respondents", "students in our survey".
+- evidence: 2–4 short bullet facts, each with an exact number and saying exactly what it is about (which question, which answer, which group). Example: "Daily / Several times a week: 13 of 20 (65.0%) would recommend AI" or "Trust (1–5): 43.8% rated 4 or 5". Copy numbers from the data (copy numbers exactly; you may round 65.6% to 66% or "about two thirds"). Use the correct denominator and group. Never invent or calculate new numbers (no differences, sums or averages that are not given).
+- whatWeCanSay: 3–5 sentences students could say in their presentation. Mix kind "observation" (what the data shows, with numbers) and kind "interpretation" (what it may mean or a possible explanation, using "This suggests that…", "One possible explanation is that…", "This may mean…"). Every observation sentence must contain at least one exact number from the data. Natural, simple English for Japanese university students (CEFR B1–B2). Speak about "our respondents", "students in our survey".
 - discussion: 1–3 ideas or questions the students could discuss or ask their audience.
 - graphs: the ids of the graphs that show this finding: question ids (q1, q2, …) and/or comparison ids (C1, C2, …). At least one.
 - writtenAnswers: if the finding uses the written answers, give the question id, a short theme, and the ids of ALL written answers (R1, R2, …) that express that theme — the app will count them. Otherwise null. Do not count written answers yourself.
 
 ACCURACY
-- Only use numbers that appear in the data below. Percentages of multiple-choice questions are not exclusive (they can add up to more than 100%).
+- Only use numbers that appear in the data below, and attach each number to the right question, answer and group. Name comparison groups with their labels as given (e.g. "Daily / Several times a week", "Rarely / Never"). For rating scales say exactly which ratings a number covers ("rated 4 or 5"). Percentages of multiple-choice questions are not exclusive (they can add up to more than 100%).
 - Survey comparisons show associations, not causes: never say one thing "causes" or "leads to" another; offer explanations as possibilities, including alternative ones (e.g. "or students who already like AI may use it more").
 - Do not mention statistical significance, p-values or sample-size warnings, and do not tell students they cannot draw conclusions. Talk about the people in this survey.
 
 OVERVIEW AND HYPOTHESIS
 - overview: 2–3 sentences that summarise what the survey shows as a whole and how it answers the research question.
-- hypothesis: verdict (supported | partly supported | not supported | mixed | no hypothesis) and a 1–2 sentence explanation with evidence.`;
+- hypothesis: verdict (supported | partly supported | not supported | mixed | no hypothesis) and a 2–3 sentence explanation that cites the key numbers for each part of the hypothesis.`;
 
 export const ADVICE_SCHEMA = {
   type: "object",

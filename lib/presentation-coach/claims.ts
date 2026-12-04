@@ -159,7 +159,23 @@ function escapeRe(s: string): string {
 function mentions(text: string, label: string): boolean {
   const l = label.trim();
   if (!l || /^\d+(\.\d+)?$/.test(l)) return false; // "1"–"5" ratings collide with numbers
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(l)}(?![\\p{L}\\p{N}])`, "iu").test(text);
+  // Flexible spacing around "/" and between words ("daily/several times a week" = "Daily / Several times a week").
+  const pattern = l
+    .split(/\s*\/\s*/)
+    .map((part) => part.split(/\s+/).map(escapeRe).join("\\s+"))
+    .join("\\s*/\\s*");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(text);
+}
+
+/** Rating values named in a clause, e.g. "rated trust as 3" → ["3"], "rated it 4 or 5" → ["4", "5"]. */
+function ratingMentions(clause: string): string[] | null {
+  const m = /\b(?:rated?|rating|ratings|scored?|gave(?: it)?|chose|selected)\b[^.;,%]{0,40}?(?<![\d.])([1-9])(?:\s*(?:or|and|to|–|-)\s*([1-9]))?(?![\d%]|\.\d)/i.exec(clause);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = m[2] !== undefined ? Number(m[2]) : a;
+  const out: string[] = [];
+  for (let v = Math.min(a, b); v <= Math.max(a, b); v++) out.push(String(v));
+  return out;
 }
 
 /** Blanks out masked text (keeping positions), longest first. */
@@ -190,10 +206,17 @@ function clauses(text: string): { start: number; end: number }[] {
 function matchesCategory(candidates: Atom[], clause: string, idx: EvidenceIndex): boolean {
   const groups = [...new Set(idx.groupLabels)].filter((g) => mentions(clause, g));
   // A label that names a group (e.g. "Male" in a comparison by gender) counts as a group, not an answer.
-  const answers = [...new Set(idx.answerLabels)].filter((a) => !groups.includes(a) && mentions(clause, a));
+  // Words that are only part of a named group (e.g. "Daily" in "Daily / Several times a week") are not answers.
+  const groupText = groups.join(" | ");
+  const answers = [...new Set(idx.answerLabels)].filter((a) => !groups.includes(a) && mentions(clause, a) && !mentions(groupText, a));
+  const rating = ratingMentions(clause);
   return candidates.some((a) => {
     if (groups.length > 0 && a.group !== undefined && !groups.includes(a.group)) return false;
     if (answers.length > 0 && a.labels.length > 0 && !a.labels.some((l) => answers.includes(l))) return false;
+    // "rated trust as 3" must be about the answer 3, not about 4–5.
+    if (rating && a.labels.length > 0 && a.labels.every((l) => /^\d$/.test(l))) {
+      if (!(a.labels.length === rating.length && a.labels.every((l) => rating.includes(l)))) return false;
+    }
     return true;
   });
 }
