@@ -211,19 +211,28 @@ function matchesCategory(candidates: Atom[], clause: string, idx: EvidenceIndex)
   // Words that are only part of a named group (e.g. "Daily" in "Daily / Several times a week") are not answers.
   const groupText = groups.join(" | ");
   const answers = [...new Set(idx.answerLabels)].filter((a) => !groups.includes(a) && mentions(clause, a) && !mentions(groupText, a));
+  // Ratings named in the clause: all of them, and those that are not just a group name ("Rated 1–2").
   const rating = ratingMentions(clause);
+  const ratingGroups = groups.filter((g) => /^Rated\s/i.test(g));
+  let withoutGroups = clause;
+  for (const g of ratingGroups) withoutGroups = withoutGroups.replace(new RegExp(escapeRe(g).replace(/\s+/g, "\\s+"), "gi"), " ");
+  const answerRating = ratingMentions(withoutGroups);
+  const same = (a: Atom, r: string[] | null) => !!r && a.labels.length === r.length && a.labels.every((l) => r.includes(l));
   return candidates.some((a) => {
     const numeric = a.labels.length > 0 && a.labels.every((l) => /^\d$/.test(l));
-    const sameRating = !!rating && numeric && a.labels.length === rating.length && a.labels.every((l) => rating.includes(l));
-    // "rated 4–5" names ratings; it is a group only in comparisons grouped by that rating.
-    const ratingWordsOnly = groups.length > 0 && groups.every((g) => /^Rated\s/i.test(g));
-    if (groups.length > 0 && a.group !== undefined && !groups.includes(a.group) && !(ratingWordsOnly && sameRating)) {
+    const inGroup = a.group !== undefined && groups.includes(a.group);
+    // "rated 4–5" may describe answers even though "Rated 4–5" is also a group name elsewhere.
+    const ratingWordsOnly = groups.length > 0 && groups.length === ratingGroups.length;
+    if (groups.length > 0 && a.group !== undefined && !inGroup && !(ratingWordsOnly && numeric && same(a, rating))) {
       // "Yes" can be a group in one comparison and the answer in another.
       if (!groups.some((g) => a.labels.includes(g))) return false;
     }
     if (answers.length > 0 && a.labels.length > 0 && !a.labels.some((l) => answers.includes(l))) return false;
     // "rated trust as 3" must be about the answer 3, not about 4–5.
-    if (rating && numeric && !sameRating) return false;
+    if (numeric) {
+      const r = inGroup ? answerRating : rating;
+      if (r && !same(a, r)) return false;
+    }
     return true;
   });
 }

@@ -217,11 +217,13 @@ describe("sentences from the live gpt-5 answer that are correct", () => {
     "Only 1 of 7 (14.3%) Once-a-week users and 3 of 8 (37.5%) Rarely/Never users said they would recommend AI, compared with 13 of 20 (65.0%) frequent users.",
     "Trust by recommendation (C11): among Not sure, 7 of 10 (70.0%) rated trust 3, and only 2 of 10 (20.0%) rated 4–5.",
     "Most students in our survey use AI regularly for English: 20 of 35 (57.1%) use it Daily or Several times a week, and the top uses are Translation (12 of 32, 37.5%) and Grammar correction (8 of 32, 25.0%). They rate AI as useful (21 of 32, 65.6% rated 4 or 5), but trust is more cautious (14 of 32, 43.8% rated 4 or 5), and they usually check the answers (17 of 32, 53.1% Often/Always; 0 of 32 Never). About half would recommend AI (17 of 35, 48.6%).",
+    "Trust upper end (4+5): 4/7 (57.1%) among students with confidence Rated 4–5 vs 3/11 (27.3%) Rated 1–2 (C8)",
     "Students who use AI more often rate it as more useful and trust it more. For usefulness, 15 of 20 (75.0%) Daily/Several-times users rated 4 or 5, compared with 1 of 5 (20.0%) among Rarely/Never (C9). For trust, 12 of 20 (60.0%) Daily/Several-times users rated 4 or 5, compared with 1 of 7 (14.3%) Once-a-week and 1 of 5 (20.0%) Rarely/Never (C3). Frequent users were also more likely to recommend AI: 13 of 20 (65.0%) said Yes vs 1 of 7 (14.3%) Once-a-week and 3 of 8 (37.5%) Rarely/Never (C1).",
   ])("keeps: %s", (text) => {
     expect(checkClaims(text, index)).toBeNull();
   });
   it("still removes a wrong rating", () => {
     expect(checkClaims("Among Daily/Several-times users, 15 of 20 (75.0%) rated usefulness 3.", index)).toBe("category");
+    expect(checkClaims("Among students whose confidence is Rated 1–2, 3 of 11 (27.3%) rated trust 1 or 2.", index)).toBe("category");
   });
 });
