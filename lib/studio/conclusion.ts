@@ -1,5 +1,7 @@
 /**
- * The conclusion slide, built from results the app already has (no AI request):
+ * The conclusion slide, built from results the app already has (no AI request).
+ * buildConclusion (at the end of this file) is the current, short version.
+ * Background of the previous version:
  * the AI's checked findings (their evidence lines and sentences passed the
  * number checker), the comparisons the students chose (numbers calculated by
  * the app), the research question and the hypothesis verdict.
@@ -17,6 +19,7 @@ import {
   type ChosenComparison,
 } from "../advice/comparisons";
 import type { AdviceFinding, AdviceResult } from "../advice/types";
+import { presentedVerdict, researchFit } from "../research-fit";
 
 export interface Conclusion {
   bullets: string[];
@@ -107,7 +110,8 @@ function keyFindings(
     .slice(0, MAX_FINDINGS);
 }
 
-export function buildConclusion({
+/** The previous (long) conclusion, kept only to recognise unchanged older slides so they can be upgraded. */
+export function conclusionV1({
   dataset,
   advice,
   researchContext,
@@ -215,4 +219,100 @@ export function buildConclusion({
   );
 
   return { bullets: bullets.slice(0, 6), narration: say.join(" ") };
+}
+
+// ── Current conclusion: short, overall, English only ────────────────────────
+
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+/** Text a slide or a spoken conclusion can use: English only, no quoted question wording or internal ids. */
+const presentable = (t: string | undefined): t is string =>
+  !!t &&
+  t.trim().length > 0 &&
+  !CJK.test(t) &&
+  !/["“”]/.test(t) &&
+  !/\b(q\d+|C\d+|R\d+)\b/.test(t);
+const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+const noFinalStop = (t: string) => t.trim().replace(/[.]+$/, "");
+
+const VERDICT_SHORT: Record<string, string> = {
+  supported: "Our hypothesis was supported.",
+  "partly supported": "Our hypothesis was partly supported.",
+  "not supported": "Our hypothesis was not supported.",
+  mixed: "The results for our hypothesis were mixed.",
+};
+
+/**
+ * Short conclusion: 3–4 bullet points that summarise what we learned (no
+ * detailed numbers — those are on earlier slides), and a 60–100 word
+ * narration. Findings about the comparisons the students chose come first.
+ * A hypothesis that does not fit the survey is left out (the app shows a
+ * separate warning instead); it is never called "not supported".
+ */
+export function buildConclusion({
+  dataset,
+  advice,
+  researchContext,
+  chosenComparisons,
+}: {
+  dataset: SurveyDataset;
+  advice: AdviceResult;
+  researchContext: ResearchContext;
+  chosenComparisons: ChosenComparison[];
+}): Conclusion {
+  const fit = researchFit(dataset, researchContext, advice);
+  const verdict = presentedVerdict(advice, fit);
+  const hasHypothesis =
+    !!researchContext.hypothesis?.trim() && !!VERDICT_SHORT[verdict];
+  const ai = advice.source === "ai";
+  const overview = ai ? advice.overview : "";
+  const overviewSentences = overview
+    .split(/(?<=[.!?])\s+|(?<=[。！？])\s*/)
+    .map((x) => x.trim())
+    .filter(presentable);
+  const top = keyFindings(advice, chosenComparisons).filter((f) =>
+    presentable(f.title),
+  );
+
+  // ── Slide: 3–4 short bullet points.
+  const bullets: string[] = [];
+  if (overviewSentences[0]) bullets.push(noFinalStop(overviewSentences[0]));
+  for (const f of top) {
+    if (bullets.length >= (hasHypothesis ? 3 : 4)) break;
+    bullets.push(noFinalStop(f.title));
+  }
+  if (hasHypothesis) bullets.push(noFinalStop(VERDICT_SHORT[verdict]));
+  if (bullets.length === 0)
+    bullets.push(
+      "Our survey shows clear patterns in how our respondents answered",
+    );
+
+  // ── Narration: about 60–100 words, what we learned (no list of every finding).
+  const meaning = top
+    .map((f) => f.whatWeCanSay.find((x) => x.kind === "interpretation")?.text)
+    .find(presentable);
+  const candidates = [
+    // Only promise "what we learned" when there is something to say; otherwise a plain summary.
+    overviewSentences.length || top.length || hasHypothesis || meaning
+      ? "To conclude, here is what we learned from our survey."
+      : "To conclude, our survey shows clear patterns in how our respondents answered.",
+    ...overviewSentences.slice(0, 2).map(sentence),
+    ...(overviewSentences.length === 0
+      ? top
+          .slice(0, 2)
+          .map((f) =>
+            sentence(
+              `We found that ${f.title.charAt(0).toLowerCase()}${f.title.slice(1)}`,
+            ),
+          )
+      : []),
+    ...(hasHypothesis ? [VERDICT_SHORT[verdict]] : []),
+    ...(meaning ? [sentence(meaning)] : []),
+    "These are patterns among our respondents, and other explanations are possible.",
+  ];
+  const out: string[] = [];
+  for (const c of candidates) {
+    if (words([...out, c].join(" ")) > 100 && out.length >= 2) continue;
+    out.push(c);
+  }
+  return { bullets: bullets.slice(0, 4), narration: out.join(" ") };
 }

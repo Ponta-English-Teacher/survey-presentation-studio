@@ -68,7 +68,10 @@ export interface AdviceResult {
   generatedAt: string;
   fingerprint: string;
   overview: string;
-  hypothesis: { verdict: "supported" | "partly supported" | "not supported" | "mixed" | "no hypothesis"; explanation: string };
+  hypothesis: {
+    verdict: "supported" | "partly supported" | "not supported" | "mixed" | "cannot be evaluated" | "no hypothesis";
+    explanation: string;
+  };
   findings: AdviceFinding[];
   /** Comparisons the app calculated (so graphs can be redrawn exactly). */
   comparisons: { id: string; groupHeader: string; targetHeader: string; groups: GroupSpec[] }[];

@@ -36,7 +36,8 @@ import {
 } from "@/lib/studio/deck";
 import type { LevelResult } from "@/lib/studio/level";
 import { deckGammaPrompt, type DeckPrompt } from "@/lib/studio/gamma";
-import { buildConclusion } from "@/lib/studio/conclusion";
+import { buildConclusion, conclusionV1 } from "@/lib/studio/conclusion";
+import ResearchFitWarning from "@/components/ResearchFitWarning";
 import { CopyButton } from "@/components/advice/AdviceView";
 
 const inputClass =
@@ -92,6 +93,12 @@ export default function StudioPage() {
           up,
           advice,
           buildConclusion({
+            dataset,
+            advice,
+            researchContext: s.researchContext,
+            chosenComparisons: s.chosenComparisons,
+          }),
+          conclusionV1({
             dataset,
             advice,
             researchContext: s.researchContext,
@@ -187,6 +194,8 @@ export default function StudioPage() {
             </button>
           </div>
         </div>
+
+        <ResearchFitWarning />
 
         {outdated && (
           <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3">

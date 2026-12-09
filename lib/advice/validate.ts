@@ -8,7 +8,7 @@ import { checkStatement, classifyStatement } from "../presentation-coach/guard";
 import type { AdviceFinding, AdviceRequest, AdviceResult, FindingKind, RawAdvice, WrittenEvidence } from "./types";
 
 const KINDS: FindingKind[] = ["contrast", "comparison", "tendency", "unexpected", "hypothesis", "written"];
-const VERDICTS = ["supported", "partly supported", "not supported", "mixed", "no hypothesis"] as const;
+const VERDICTS = ["supported", "partly supported", "not supported", "mixed", "cannot be evaluated", "no hypothesis"] as const;
 const MAX_TEXT = 600;
 
 function clean(t: unknown): string {

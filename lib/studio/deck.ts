@@ -395,6 +395,8 @@ export function upgradeConclusion(
   deck: Deck,
   advice: AdviceResult,
   conclusion: Conclusion,
+  /** The previous automatic (long) conclusion: an unchanged copy of it is upgraded too. */
+  previous?: Conclusion,
 ): Deck {
   const i = deck.slides.length - 1;
   const last = deck.slides[i];
@@ -406,7 +408,13 @@ export function upgradeConclusion(
     last.bullets.length === 0 ||
     (last.bullets.length === 1 &&
       /^Our hypothesis was [a-z ]+\.$/.test(last.bullets[0]));
-  if (!oldBullets || last.narration.trim() !== oldNarration.trim()) return deck;
+  const firstVersion =
+    oldBullets && last.narration.trim() === oldNarration.trim();
+  const longVersion =
+    !!previous &&
+    last.bullets.join("\n") === previous.bullets.join("\n") &&
+    last.narration.trim() === previous.narration.trim();
+  if (!firstVersion && !longVersion) return deck;
   if (
     last.bullets.join("\n") === conclusion.bullets.join("\n") &&
     last.narration === conclusion.narration

@@ -2,7 +2,11 @@
 
 import { useState, useCallback } from "react";
 import Link from "next/link";
-import { analyzeBase, detectDefaultCauses, detectDefaultResults } from "@/lib/csv";
+import {
+  analyzeBase,
+  detectDefaultCauses,
+  detectDefaultResults,
+} from "@/lib/csv";
 import type { QuestionType } from "@/lib/engine";
 import { TYPE_LABELS } from "@/lib/explorer/findings";
 import type { ResearchContext } from "@/lib/research-context";
@@ -13,6 +17,7 @@ import ProjectButtons from "@/components/shell/ProjectButtons";
 import ResearchSetup from "@/components/ResearchSetup";
 import ResearchContextForm from "@/components/ResearchContextForm";
 import QuestionTypePanel from "@/components/setup/QuestionTypePanel";
+import ResearchFitWarning from "@/components/ResearchFitWarning";
 
 export default function Home() {
   const {
@@ -52,7 +57,9 @@ export default function Home() {
           setCauseColumns(detectDefaultCauses(result.categoricalColumns));
           setResultColumns(detectDefaultResults(result.categoricalColumns));
         } catch (err) {
-          setError("Failed to read the CSV. Make sure it is a Google Forms (or spreadsheet) CSV export.");
+          setError(
+            "Failed to read the CSV. Make sure it is a Google Forms (or spreadsheet) CSV export.",
+          );
           console.error(err);
         } finally {
           setLoading(false);
@@ -64,23 +71,37 @@ export default function Home() {
       };
       reader.readAsText(file, "utf-8");
     },
-    [setBase, setCauseColumns, setResultColumns]
+    [setBase, setCauseColumns, setResultColumns],
   );
 
   const toggleCause = useCallback(
     (col: string, checked: boolean) =>
-      setCauseColumns(checked ? [...causeColumns, col] : causeColumns.filter((c) => c !== col)),
-    [causeColumns, setCauseColumns]
+      setCauseColumns(
+        checked
+          ? [...causeColumns, col]
+          : causeColumns.filter((c) => c !== col),
+      ),
+    [causeColumns, setCauseColumns],
   );
   const toggleResult = useCallback(
     (col: string, checked: boolean) =>
-      setResultColumns(checked ? [...resultColumns, col] : resultColumns.filter((c) => c !== col)),
-    [resultColumns, setResultColumns]
+      setResultColumns(
+        checked
+          ? [...resultColumns, col]
+          : resultColumns.filter((c) => c !== col),
+      ),
+    [resultColumns, setResultColumns],
   );
 
   const typeCounts = profile
     ? (Object.keys(TYPE_LABELS) as QuestionType[])
-        .map((t) => [t, profile.questions.filter((q) => q.question.type === t).length] as const)
+        .map(
+          (t) =>
+            [
+              t,
+              profile.questions.filter((q) => q.question.type === t).length,
+            ] as const,
+        )
         .filter(([, n]) => n > 0)
     : [];
 
@@ -90,7 +111,8 @@ export default function Home() {
         <header>
           <h1 className="text-3xl font-bold text-gray-900">Research Setup</h1>
           <p className="mt-1 text-gray-500">
-            Upload your survey results (Google Forms CSV) and describe what your research is about.
+            Upload your survey results (Google Forms CSV) and describe what your
+            research is about.
           </p>
         </header>
 
@@ -103,9 +125,15 @@ export default function Home() {
           </div>
         )}
 
-        {loading && <p className="text-center text-gray-500 animate-pulse">Reading CSV…</p>}
+        {loading && (
+          <p className="text-center text-gray-500 animate-pulse">
+            Reading CSV…
+          </p>
+        )}
         {error && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>
+          <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+            {error}
+          </div>
         )}
 
         {base && profile && !loading && (
@@ -115,36 +143,55 @@ export default function Home() {
               <SectionHeading index={1} title="Your survey" />
               <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
                 <p className="text-sm text-gray-700">
-                  <span className="font-semibold">{fileName}</span> — {profile.respondents} respondents,{" "}
-                  {profile.questions.length} columns
+                  <span className="font-semibold">{fileName}</span> —{" "}
+                  {profile.respondents} respondents, {profile.questions.length}{" "}
+                  columns
                   {profile.blankRowsDropped > 0 && (
-                    <span className="text-gray-400"> ({profile.blankRowsDropped} completely blank rows ignored)</span>
+                    <span className="text-gray-400">
+                      {" "}
+                      ({profile.blankRowsDropped} completely blank rows ignored)
+                    </span>
                   )}
                   .
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {typeCounts.map(([t, n]) => (
-                    <span key={t} className="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">
-                      {TYPE_LABELS[t]}: <span className="font-semibold">{n}</span>
+                    <span
+                      key={t}
+                      className="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700"
+                    >
+                      {TYPE_LABELS[t]}:{" "}
+                      <span className="font-semibold">{n}</span>
                     </span>
                   ))}
                 </div>
               </div>
-              <QuestionTypePanel profile={profile} overrides={overrides} onChange={setOverride} />
+              <QuestionTypePanel
+                profile={profile}
+                overrides={overrides}
+                onChange={setOverride}
+              />
             </section>
 
             {/* 2. Research focus */}
             <section className="space-y-3">
               <SectionHeading index={2} title="Your research" />
-              <ResearchFocusForm context={researchContext} onChange={setResearchContext} />
+              <ResearchFitWarning showLink={false} />
+              <ResearchFocusForm
+                context={researchContext}
+                onChange={setResearchContext}
+              />
             </section>
 
             {/* Next step */}
             <div className="bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold text-blue-900">Next: explore your results</p>
+                <p className="text-sm font-semibold text-blue-900">
+                  Next: explore your results
+                </p>
                 <p className="text-sm text-blue-700 mt-0.5">
-                  See clear graphs of every question, then get AI advice about your whole survey.
+                  See clear graphs of every question, then get AI advice about
+                  your whole survey.
                 </p>
               </div>
               <Link
@@ -164,19 +211,31 @@ export default function Home() {
                 aria-expanded={advancedOpen}
               >
                 <div>
-                  <p className="text-sm font-semibold text-gray-800">Advanced settings</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Optional. Most students can skip this.</p>
+                  <p className="text-sm font-semibold text-gray-800">
+                    Advanced settings
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Optional. Most students can skip this.
+                  </p>
                 </div>
-                <span className="text-gray-400 text-xs ml-3">{advancedOpen ? "▲ Close" : "▼ Open"}</span>
+                <span className="text-gray-400 text-xs ml-3">
+                  {advancedOpen ? "▲ Close" : "▼ Open"}
+                </span>
               </button>
               {advancedOpen && (
                 <div className="border-t border-gray-100 p-5 space-y-5">
-                  <ResearchContextForm context={researchContext} onChange={setResearchContext} />
+                  <ResearchContextForm
+                    context={researchContext}
+                    onChange={setResearchContext}
+                  />
                   <div className="space-y-2">
-                    <p className="text-sm font-semibold text-gray-800">AI Coach variables (optional)</p>
+                    <p className="text-sm font-semibold text-gray-800">
+                      AI Coach variables (optional)
+                    </p>
                     <p className="text-xs text-gray-500">
-                      Used only by the current AI Coach step, which will be redesigned. The Data Explorer does not need
-                      them. Pre-selected automatically.
+                      Used only by the current AI Coach step, which will be
+                      redesigned. The Data Explorer does not need them.
+                      Pre-selected automatically.
                     </p>
                     <ResearchSetup
                       categoricalColumns={base.categoricalColumns}
@@ -200,11 +259,19 @@ export default function Home() {
 const inputClass =
   "w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-800 placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-300";
 
-function ResearchFocusForm({ context, onChange }: { context: ResearchContext; onChange: (c: ResearchContext) => void }) {
+function ResearchFocusForm({
+  context,
+  onChange,
+}: {
+  context: ResearchContext;
+  onChange: (c: ResearchContext) => void;
+}) {
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
       <label className="block space-y-1">
-        <span className="text-sm font-medium text-gray-800">Research topic</span>
+        <span className="text-sm font-medium text-gray-800">
+          Research topic
+        </span>
         <input
           className={inputClass}
           value={context.topic ?? ""}
@@ -213,17 +280,22 @@ function ResearchFocusForm({ context, onChange }: { context: ResearchContext; on
         />
       </label>
       <label className="block space-y-1">
-        <span className="text-sm font-medium text-gray-800">Research question</span>
+        <span className="text-sm font-medium text-gray-800">
+          Research question
+        </span>
         <input
           className={inputClass}
           value={context.researchQuestion ?? ""}
-          onChange={(e) => onChange({ ...context, researchQuestion: e.target.value })}
+          onChange={(e) =>
+            onChange({ ...context, researchQuestion: e.target.value })
+          }
           placeholder="e.g. How do students with and without part-time jobs spend their money?"
         />
       </label>
       <label className="block space-y-1">
         <span className="text-sm font-medium text-gray-800">
-          Hypothesis <span className="font-normal text-gray-400">— optional</span>
+          Hypothesis{" "}
+          <span className="font-normal text-gray-400">— optional</span>
         </span>
         <textarea
           rows={2}
@@ -233,8 +305,8 @@ function ResearchFocusForm({ context, onChange }: { context: ResearchContext; on
           placeholder="e.g. Students with a part-time job spend more on food each month."
         />
         <span className="block text-xs text-gray-400">
-          A hypothesis is your guess before looking at the data. It is fine if the data does not support it — that is
-          a finding too.
+          A hypothesis is your guess before looking at the data. It is fine if
+          the data does not support it — that is a finding too.
         </span>
       </label>
     </div>

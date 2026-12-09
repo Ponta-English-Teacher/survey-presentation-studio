@@ -7,6 +7,8 @@ import AccessCodeForm from "@/components/AccessCodeForm";
 import { CopyButton, FindingCard } from "@/components/advice/AdviceView";
 import { buildAdviceRequest } from "@/lib/advice/request";
 import { gammaPrompt } from "@/lib/advice/gamma";
+import { presentedVerdict, researchFit } from "@/lib/research-fit";
+import ResearchFitWarning from "@/components/ResearchFitWarning";
 import type { AdviceResult } from "@/lib/advice/types";
 import type { ExpressResult } from "@/lib/presentation-builder/express";
 
@@ -15,6 +17,7 @@ const VERDICT_STYLE: Record<string, string> = {
   "partly supported": "bg-amber-100 text-amber-800",
   mixed: "bg-amber-100 text-amber-800",
   "not supported": "bg-rose-100 text-rose-800",
+  "cannot be evaluated": "bg-gray-200 text-gray-800",
 };
 
 // ── Optional tool: say my own idea in English ─────────────────────────────────
@@ -150,6 +153,10 @@ export default function AdvicePage() {
 
   const ctx = request.context;
   const stale = advice !== null && advice.fingerprint !== request.fingerprint;
+  // "cannot be evaluated" when the hypothesis does not match this survey (no AI request).
+  const verdict = advice
+    ? presentedVerdict(advice, researchFit(dataset, researchContext, advice))
+    : "no hypothesis";
 
   async function getAdvice() {
     if (!request) return;
@@ -271,6 +278,8 @@ export default function AdvicePage() {
           </div>
         )}
 
+        <ResearchFitWarning />
+
         {advice && (
           <>
             {advice.source === "mock" && (
@@ -293,9 +302,9 @@ export default function AdvicePage() {
                   advice.hypothesis.explanation && (
                     <p className="text-[15px] text-gray-700 leading-relaxed">
                       <span
-                        className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full ${VERDICT_STYLE[advice.hypothesis.verdict] ?? "bg-gray-100"}`}
+                        className={`mr-2 text-xs font-semibold px-2 py-0.5 rounded-full ${VERDICT_STYLE[verdict] ?? "bg-gray-100"}`}
                       >
-                        Hypothesis: {advice.hypothesis.verdict}
+                        Hypothesis: {verdict}
                       </span>
                       {advice.hypothesis.explanation}
                     </p>

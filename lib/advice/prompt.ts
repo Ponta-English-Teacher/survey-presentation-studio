@@ -34,7 +34,8 @@ ACCURACY
 
 OVERVIEW AND HYPOTHESIS
 - overview: 2–3 sentences that summarise what the survey shows as a whole and how it answers the research question.
-- hypothesis: verdict (supported | partly supported | not supported | mixed | no hypothesis) and a 2–3 sentence explanation that cites the key numbers for each part of the hypothesis.`;
+- hypothesis: verdict (supported | partly supported | not supported | mixed | cannot be evaluated | no hypothesis) and a 2–3 sentence explanation that cites the key numbers for each part of the hypothesis.
+- "not supported" means the survey measured what the hypothesis is about and the results go against it. "cannot be evaluated" means the survey has no questions that measure the hypothesis (e.g. it is about a different topic); then say briefly which part the survey does not measure, without citing unrelated numbers.`;
 
 export const ADVICE_SCHEMA = {
   type: "object",
@@ -43,7 +44,7 @@ export const ADVICE_SCHEMA = {
     hypothesis: {
       type: "object",
       properties: {
-        verdict: { type: "string", enum: ["supported", "partly supported", "not supported", "mixed", "no hypothesis"] },
+        verdict: { type: "string", enum: ["supported", "partly supported", "not supported", "mixed", "cannot be evaluated", "no hypothesis"] },
         explanation: { type: "string" },
       },
       required: ["verdict", "explanation"],
