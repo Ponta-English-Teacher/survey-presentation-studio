@@ -8,7 +8,7 @@ import type { OverrideMap } from "./engine/types";
 import type { SelectedFinding } from "./explorer/findings";
 import type { AdviceResult } from "./advice/types";
 import type { NarrationWork } from "./advice/narration";
-import type { ChosenComparison } from "./advice/comparisons";
+import type { ChosenComparison, DisplaySetting } from "./advice/comparisons";
 
 // The subset of session state that can be serialized to localStorage.
 // Derived values (allPivots, findings) are excluded — they are recomputed
@@ -37,6 +37,8 @@ export interface SessionStorable {
   chosenComparisons?: ChosenComparison[];
   /** Comparisons the students saved in the Data Explorer. */
   savedComparisons?: ChosenComparison[];
+  /** Graph settings per comparison. */
+  comparisonDisplays?: Record<string, DisplaySetting>;
 }
 
 const STORAGE_KEY = "survey-session-v7";

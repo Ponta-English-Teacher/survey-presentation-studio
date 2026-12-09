@@ -42,6 +42,14 @@ export interface ChosenComparison {
 /** At most this many chosen comparisons are sent to the AI. */
 export const MAX_CHOSEN = 5;
 
+/** Graph settings for one comparison (display only). */
+export interface DisplaySetting {
+  chart: "stacked" | "grouped";
+  combine: boolean;
+}
+
+export const pairKey = (c: ChosenComparison) => `${c.groupHeader}\u0000${c.targetHeader}`;
+
 export const sameChosen = (a: ChosenComparison, b: ChosenComparison) => a.groupHeader === b.groupHeader && a.targetHeader === b.targetHeader;
 
 /** Groups exactly as in the Data Explorer: every answer given is its own group. */

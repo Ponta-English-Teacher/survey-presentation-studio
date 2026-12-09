@@ -10,11 +10,11 @@ import {
   TYPE_LABELS,
 } from "@/lib/explorer/findings";
 import QuestionResult, { BasisLine, TypeBadge } from "./QuestionResult";
-import ComparisonView from "./ComparisonView";
+import ComparisonView, { canCombine, DEFAULT_DISPLAY } from "./ComparisonView";
 import ExportableChart from "./ExportableChart";
 import { analysisTable, comparisonTable } from "@/lib/explorer/exportData";
 import { useSession } from "@/components/shell/SessionProvider";
-import { MAX_CHOSEN, sameChosen } from "@/lib/advice/comparisons";
+import { MAX_CHOSEN, pairKey, sameChosen } from "@/lib/advice/comparisons";
 
 // ── Individual Results ────────────────────────────────────────────────────────
 
@@ -83,6 +83,8 @@ export function CompareTab({ dataset }: { dataset: SurveyDataset }) {
     toggleChosenComparison,
     saveComparison,
     removeComparison,
+    comparisonDisplays,
+    setComparisonDisplay,
   } = useSession();
   // Saved comparisons, plus any ticked for the AI before saving existed.
   const listed = [
@@ -123,6 +125,15 @@ export function CompareTab({ dataset }: { dataset: SurveyDataset }) {
         : null,
     [dataset, group, target],
   );
+  const displayKey =
+    group &&
+    target &&
+    (target.type === "single_choice" || target.type === "ordinal")
+      ? pairKey({ groupHeader: group.header, targetHeader: target.header })
+      : null;
+  const display =
+    (displayKey && comparisonDisplays[displayKey]) || DEFAULT_DISPLAY;
+
   if (groupable.length === 0) {
     return (
       <p className="text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-5">
@@ -206,6 +217,13 @@ export function CompareTab({ dataset }: { dataset: SurveyDataset }) {
               )}
             </h3>
           </div>
+          {displayKey && (
+            <DisplayControls
+              value={display}
+              combinable={canCombine(result.evidence.comparison)}
+              onChange={(d) => setComparisonDisplay(displayKey, d)}
+            />
+          )}
           <ExportableChart
             title={`${result.evidence.comparison.target.header} — by ${result.evidence.comparison.group.header}`}
             subtitle={
@@ -219,6 +237,7 @@ export function CompareTab({ dataset }: { dataset: SurveyDataset }) {
             <ComparisonView
               comparison={result.evidence.comparison}
               smallGroups={result.evidence.smallGroups}
+              display={display}
             />
           </ExportableChart>
           <p className="text-xs text-gray-400">
@@ -368,6 +387,63 @@ function ChooseForAdvice({
           </span>
         </span>
       </label>
+    </div>
+  );
+}
+
+function DisplayControls({
+  value,
+  combinable,
+  onChange,
+}: {
+  value: { chart: "stacked" | "grouped"; combine: boolean };
+  combinable: boolean;
+  onChange: (v: { chart: "stacked" | "grouped"; combine: boolean }) => void;
+}) {
+  const seg = (active: boolean) =>
+    `px-3 py-1 text-xs font-medium ${active ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`;
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-600">
+      <div className="flex items-center gap-2">
+        <span>Graph:</span>
+        <div className="inline-flex rounded-md border border-gray-200 overflow-hidden">
+          <button
+            type="button"
+            className={seg(value.chart === "stacked")}
+            onClick={() => onChange({ ...value, chart: "stacked" })}
+          >
+            100% stacked
+          </button>
+          <button
+            type="button"
+            className={seg(value.chart === "grouped")}
+            onClick={() => onChange({ ...value, chart: "grouped" })}
+          >
+            Side by side
+          </button>
+        </div>
+      </div>
+      {combinable && (
+        <div className="flex items-center gap-2">
+          <span>Answers:</span>
+          <div className="inline-flex rounded-md border border-gray-200 overflow-hidden">
+            <button
+              type="button"
+              className={seg(!value.combine)}
+              onClick={() => onChange({ ...value, combine: false })}
+            >
+              All 5
+            </button>
+            <button
+              type="button"
+              className={seg(value.combine)}
+              onClick={() => onChange({ ...value, combine: true })}
+            >
+              3 categories
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

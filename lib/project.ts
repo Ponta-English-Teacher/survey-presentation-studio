@@ -7,7 +7,7 @@ import type { BaseAnalysis } from "./csv";
 import type { OverrideMap } from "./engine/types";
 import type { AdviceResult } from "./advice/types";
 import type { NarrationWork } from "./advice/narration";
-import { MAX_CHOSEN, type ChosenComparison } from "./advice/comparisons";
+import { MAX_CHOSEN, type ChosenComparison, type DisplaySetting } from "./advice/comparisons";
 import type { ResearchContext } from "./research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "./research-context";
 
@@ -32,6 +32,8 @@ export interface ProjectFile {
   chosenComparisons: ChosenComparison[];
   /** Comparisons the students saved (whether or not they are used for the AI). */
   savedComparisons: ChosenComparison[];
+  /** Graph settings per comparison (display only). */
+  comparisonDisplays: Record<string, DisplaySetting>;
 }
 
 export interface ProjectState {
@@ -43,6 +45,7 @@ export interface ProjectState {
   narrations: Record<string, NarrationWork>;
   chosenComparisons: ChosenComparison[];
   savedComparisons: ChosenComparison[];
+  comparisonDisplays: Record<string, DisplaySetting>;
 }
 
 export function exportProject(state: ProjectState, now = new Date()): string {
@@ -82,6 +85,15 @@ function validChosen(x: unknown, max = MAX_CHOSEN): ChosenComparison[] {
     .map((c) => ({ groupHeader: c.groupHeader, targetHeader: c.targetHeader }));
 }
 
+function validDisplays(x: unknown): Record<string, DisplaySetting> {
+  if (!isObject(x)) return {};
+  const out: Record<string, DisplaySetting> = {};
+  for (const [k, v] of Object.entries(x)) {
+    if (isObject(v)) out[k] = { chart: v.chart === "grouped" ? "grouped" : "stacked", combine: v.combine === true };
+  }
+  return out;
+}
+
 /** Reads a saved project, or throws an Error with a message for the student. */
 export function importProject(text: string): ProjectState {
   let data: unknown;
@@ -104,5 +116,6 @@ export function importProject(text: string): ProjectState {
     narrations: advice ? validNarrations(data.narrations) : {},
     chosenComparisons: validChosen(data.chosenComparisons),
     savedComparisons: validChosen(data.savedComparisons, 200),
+    comparisonDisplays: validDisplays(data.comparisonDisplays),
   };
 }

@@ -25,6 +25,7 @@ const state = {
     { groupHeader: "Would you recommend AI for English learning?", targetHeader: "How much do you trust AI-generated English? (1–5)" },
     { groupHeader: "Year of study", targetHeader: "How often do you check AI-generated answers?" },
   ],
+  comparisonDisplays: { "Year of study\u0000How often do you check AI-generated answers?": { chart: "grouped" as const, combine: true } },
 };
 
 describe("saving and opening a project", () => {
