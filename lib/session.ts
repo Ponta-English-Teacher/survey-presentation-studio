@@ -41,7 +41,12 @@ export interface SessionStorable {
   comparisonDisplays?: Record<string, DisplaySetting>;
 }
 
-const STORAGE_KEY = "survey-session-v7";
+export const STORAGE_KEY = "survey-session-v7";
+
+/** Identifies a dataset (file name, columns and row count), to notice when another tab loads a different one. */
+export function datasetIdentity(base: { headers: string[]; rows: unknown[] } | null | undefined, fileName = ""): string {
+  return base ? JSON.stringify([fileName, base.headers, base.rows.length]) : "";
+}
 
 export function loadStoredSession(): SessionStorable | null {
   if (typeof window === "undefined") return null;

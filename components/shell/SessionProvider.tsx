@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { BaseAnalysis, PivotTable } from "@/lib/csv";
@@ -31,7 +32,9 @@ import type { FindingRef, SelectedFinding } from "@/lib/explorer/findings";
 import { buildFinding, findingId, moveFinding as moveInList, refreshFindings } from "@/lib/explorer/findings";
 import {
   clearStoredSession,
+  datasetIdentity,
   loadStoredSession,
+  STORAGE_KEY,
   storeSession,
 } from "@/lib/session";
 
@@ -175,6 +178,26 @@ export default function SessionProvider({
     if (stored.comparisonDisplays) setComparisonDisplays(stored.comparisonDisplays);
   }, []);
 
+  // If another tab of the app loads a different dataset (or clears it), reload this tab so it never
+  // shows, or writes back, the previous dataset.
+  const identityRef = useRef("");
+  identityRef.current = datasetIdentity(base, fileName);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY && e.key !== null) return;
+      let next = "";
+      try {
+        const v = e.newValue ? JSON.parse(e.newValue) : null;
+        next = datasetIdentity(v?.base, v?.fileName ?? "");
+      } catch {
+        return;
+      }
+      if (identityRef.current && next !== identityRef.current) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   // Analysis engine: every column becomes a question; manual corrections applied.
   const dataset = useMemo<SurveyDataset | null>(
     () => (base ? buildDataset(base.headers, base.rows, overrides) : null),
@@ -247,6 +270,8 @@ export default function SessionProvider({
     setChosenComparisons([]);
     setSavedComparisons([]);
     setComparisonDisplays({});
+    // A new dataset starts a new project: the previous topic, question and hypothesis are cleared too.
+    setResearchContextState(DEFAULT_RESEARCH_CONTEXT);
   }, []);
 
   const setOverride = useCallback((header: string, override: QuestionOverride | null) => {
