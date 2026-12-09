@@ -34,6 +34,8 @@ import {
   type Level,
 } from "@/lib/studio/deck";
 import type { LevelResult } from "@/lib/studio/level";
+import { deckGammaPrompt, type DeckPrompt } from "@/lib/studio/gamma";
+import { CopyButton } from "@/components/advice/AdviceView";
 
 const inputClass =
   "w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300";
@@ -327,6 +329,7 @@ export default function StudioPage() {
               onChange={update}
             />
             <LevelPanel deck={deck} onChange={update} />
+            <GammaPanel deck={deck} />
           </section>
         </div>
       </div>
@@ -860,6 +863,73 @@ function PresentMode({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Gamma / Felo prompt from these slides (no AI request) ───────────────────
+
+function GammaPanel({ deck }: { deck: Deck }) {
+  const { dataset, comparisonDisplays } = useSession();
+  const [result, setResult] = useState<DeckPrompt | null>(null);
+  // Made only when the button is pressed, from the slides as they are now.
+  const generate = () =>
+    dataset && setResult(deckGammaPrompt(dataset, deck, comparisonDisplays));
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+      <div>
+        <p className="text-sm font-semibold text-gray-800">
+          Make the slides in Gamma or Felo (optional)
+        </p>
+        <p className="text-xs text-gray-500">
+          A prompt with your slides exactly as they are here: titles, bullet
+          points, your graphs with the real numbers, in your order. Your
+          narration goes into the speaker notes of each slide, not on the
+          slides. This does not use the AI.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={generate}
+          className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-300 text-blue-700 hover:bg-blue-50"
+        >
+          {result
+            ? "Update Gamma / Felo Prompt"
+            : "Generate Gamma / Felo Prompt"}
+        </button>
+        {result && (
+          <CopyButton
+            text={result.prompt}
+            label="Copy prompt"
+            className="text-sm text-blue-600"
+          />
+        )}
+      </div>
+      {result && (
+        <>
+          {result.missingNarration.length > 0 && (
+            <p className="text-xs text-amber-800">
+              No narration yet for slide
+              {result.missingNarration.length > 1 ? "s" : ""}{" "}
+              {result.missingNarration.join(", ")} (their speaker notes will be
+              empty).
+            </p>
+          )}
+          <textarea
+            readOnly
+            value={result.prompt}
+            className="w-full h-72 text-xs font-mono border border-gray-200 rounded-lg p-3 bg-gray-50"
+            aria-label="Gamma / Felo prompt"
+          />
+          <p className="text-xs text-gray-500">
+            After changing your slides, press the button again so the prompt
+            matches them. In Gamma, paste it as your prompt, then export to
+            PowerPoint: the narration should appear in each slide&apos;s speaker
+            notes.
+          </p>
+        </>
+      )}
     </div>
   );
 }

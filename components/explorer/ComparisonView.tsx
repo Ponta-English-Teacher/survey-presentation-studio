@@ -4,6 +4,7 @@ import type { GroupComparison } from "@/lib/engine";
 import { num, pct } from "@/lib/explorer/findings";
 import { GroupedBars, RangePlot, StackedBars } from "./charts";
 import { useExporting } from "./ExportableChart";
+import { canCombine, combinedOptions } from "@/lib/explorer/combine";
 
 function SmallGroupNote({
   comparison,
@@ -45,31 +46,7 @@ export const DEFAULT_DISPLAY: ComparisonDisplay = {
   combine: false,
 };
 
-/** True when the compared question is a five-point scale that can be shown as three categories. */
-export function canCombine(comparison: GroupComparison): boolean {
-  const s = comparison.groups[0]?.analysis.stats;
-  return !!s && s.kind === "categorical" && s.ordered && s.options.length === 5;
-}
-
-/** Three categories (lower two, middle, upper two), counted from the original answers. */
-function combinedOptions(
-  labels: string[],
-  numeric: boolean,
-): { label: string; members: string[] }[] {
-  const [a, b, c, d, e] = labels;
-  if (numeric) {
-    return [
-      { label: `Negative (${a}+${b})`, members: [a, b] },
-      { label: `Neutral (${c})`, members: [c] },
-      { label: `Positive (${d}+${e})`, members: [d, e] },
-    ];
-  }
-  return [
-    { label: `${a} + ${b}`, members: [a, b] },
-    { label: c, members: [c] },
-    { label: `${d} + ${e}`, members: [d, e] },
-  ];
-}
+export { canCombine };
 
 /** Chart + table for one question compared across the groups of another. */
 export default function ComparisonView({

@@ -96,7 +96,14 @@ function EnglishHelp() {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdvicePage() {
-  const { dataset, profile, researchContext, advice, setAdvice, chosenComparisons } = useSession();
+  const {
+    dataset,
+    profile,
+    researchContext,
+    advice,
+    setAdvice,
+    chosenComparisons,
+  } = useSession();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needAccess, setNeedAccess] = useState(false);
@@ -106,7 +113,12 @@ export default function AdvicePage() {
   const request = useMemo(
     () =>
       dataset && profile
-        ? buildAdviceRequest(dataset, profile, researchContext, chosenComparisons)
+        ? buildAdviceRequest(
+            dataset,
+            profile,
+            researchContext,
+            chosenComparisons,
+          )
         : null,
     [dataset, profile, researchContext, chosenComparisons],
   );
@@ -303,9 +315,12 @@ export default function AdvicePage() {
 
             <section className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-blue-900">Presentation Studio</p>
+                <p className="text-sm font-semibold text-blue-900">
+                  Presentation Studio
+                </p>
                 <p className="text-sm text-blue-700">
-                  Turn this advice into slides with real graphs and your narration, edit them, and present them here.
+                  Turn this advice into slides with real graphs and your
+                  narration, edit them, and present them here.
                 </p>
               </div>
               <Link
@@ -344,6 +359,19 @@ export default function AdvicePage() {
               {tool === "english" && <EnglishHelp />}
               {tool === "gamma" && (
                 <div className="space-y-2">
+                  <p className="text-sm bg-blue-50 border border-blue-200 text-blue-900 rounded-lg px-3 py-2">
+                    <span className="font-semibold">
+                      Recommended for finished presentations:
+                    </span>{" "}
+                    use{" "}
+                    <Link href="/studio" className="underline">
+                      Presentation Studio
+                    </Link>{" "}
+                    → “Generate Gamma / Felo Prompt”. It includes your edited
+                    slides, your graphs as you chose them, and your narration as
+                    speaker notes. This quick prompt below uses the AI advice
+                    only.
+                  </p>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm text-gray-600">
                       Slide titles, key facts and exact chart data for Gamma or
