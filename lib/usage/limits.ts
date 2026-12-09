@@ -13,6 +13,7 @@
  * not use up any allowance.
  */
 import type { Env, UsageStore } from "./store";
+import { costUSD, priceFor } from "./pricing";
 
 export interface UsageConfig {
   perSessionDay: number;
@@ -28,7 +29,9 @@ export interface UsageConfig {
 
 function positive(v: string | undefined, fallback: number): number {
   const n = Number(v);
-  return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? n : fallback;
+  return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0
+    ? n
+    : fallback;
 }
 
 export const DEFAULT_MODEL = "gpt-4o";
@@ -53,7 +56,12 @@ export function estimateTokens(chars: number): number {
 }
 
 export function dayString(now: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
 }
 
 // Short keys; the Redis store adds USAGE_KEY_PREFIX (default "survey-presentation-studio:").
@@ -73,9 +81,12 @@ export const keys = {
 export type LimitReason = "session_day" | "global_day" | "total";
 
 export const LIMIT_MESSAGES: Record<LimitReason, string> = {
-  session_day: "You have used today's AI help for this device. Please try again tomorrow — everything else in the app still works.",
-  global_day: "The class has used today's AI allowance. Please try again tomorrow — everything else in the app still works.",
-  total: "The AI allowance for this course has been used up. Everything else in the app still works.",
+  session_day:
+    "You have used today's AI help for this device. Please try again tomorrow — everything else in the app still works.",
+  global_day:
+    "The class has used today's AI allowance. Please try again tomorrow — everything else in the app still works.",
+  total:
+    "The AI allowance for this course has been used up. Everything else in the app still works.",
 };
 
 /**
@@ -86,12 +97,27 @@ export async function reserveRequest(
   store: UsageStore,
   cfg: UsageConfig,
   sid: string,
-  now = new Date()
+  now = new Date(),
 ): Promise<{ ok: true } | { ok: false; reason: LimitReason }> {
   const day = dayString(now, cfg.timeZone);
-  const steps: { key: string; limit: number; reason: LimitReason; ttl?: number }[] = [
-    { key: keys.session(sid, day), limit: cfg.perSessionDay, reason: "session_day", ttl: DAY_TTL },
-    { key: keys.day(day), limit: cfg.globalDay, reason: "global_day", ttl: DAY_TTL },
+  const steps: {
+    key: string;
+    limit: number;
+    reason: LimitReason;
+    ttl?: number;
+  }[] = [
+    {
+      key: keys.session(sid, day),
+      limit: cfg.perSessionDay,
+      reason: "session_day",
+      ttl: DAY_TTL,
+    },
+    {
+      key: keys.day(day),
+      limit: cfg.globalDay,
+      reason: "global_day",
+      ttl: DAY_TTL,
+    },
     { key: keys.total, limit: cfg.total, reason: "total" },
   ];
   const done: string[] = [];
@@ -109,7 +135,7 @@ export async function reserveRequest(
 export async function recordUsage(
   store: UsageStore,
   feature: string,
-  u: { inputTokens: number; outputTokens: number; error?: boolean }
+  u: { inputTokens: number; outputTokens: number; error?: boolean },
 ): Promise<void> {
   await store.hincr(keys.stats, {
     [`${feature}.requests`]: 1,
@@ -119,7 +145,10 @@ export async function recordUsage(
   });
 }
 
-export async function recordPractice(store: UsageStore, feature: string): Promise<void> {
+export async function recordPractice(
+  store: UsageStore,
+  feature: string,
+): Promise<void> {
   await store.hincr(keys.stats, { [`${feature}.practice`]: 1 });
 }
 
@@ -130,6 +159,10 @@ export interface FeatureUsage {
   errors: number;
   practice: number;
   estimatedCostUSD: number;
+  /** The model this function uses, and the price the estimate is based on. */
+  model: string;
+  inputPer1M: number;
+  outputPer1M: number;
 }
 
 export interface UsageSummary {
@@ -144,35 +177,75 @@ export interface UsageSummary {
   storage: "redis" | "memory";
 }
 
-const cost = (input: number, output: number, cfg: UsageConfig) => (input * cfg.inputPer1M + output * cfg.outputPer1M) / 1_000_000;
-
-export async function usageSummary(store: UsageStore, cfg: UsageConfig, features: string[], now = new Date()): Promise<UsageSummary> {
+/**
+ * @param models the model each AI function uses (e.g. advice → gpt-5); functions not
+ *   listed use the general model. Each function's cost uses its own model's price.
+ */
+export async function usageSummary(
+  store: UsageStore,
+  cfg: UsageConfig,
+  features: string[],
+  now = new Date(),
+  models: Record<string, string> = {},
+): Promise<UsageSummary> {
   const day = dayString(now, cfg.timeZone);
-  const [today, total, stats] = await Promise.all([store.get(keys.day(day)), store.get(keys.total), store.hgetall(keys.stats)]);
+  const [today, total, stats] = await Promise.all([
+    store.get(keys.day(day)),
+    store.get(keys.total),
+    store.hgetall(keys.stats),
+  ]);
   const byFeature: Record<string, FeatureUsage> = {};
-  const names = new Set([...features, ...Object.keys(stats).map((k) => k.split(".")[0])]);
+  const names = new Set([
+    ...features,
+    ...Object.keys(stats).map((k) => k.split(".")[0]),
+  ]);
   for (const f of names) {
     const g = (field: string) => stats[`${f}.${field}`] ?? 0;
+    const model = models[f] ?? cfg.model;
+    const price = priceFor(model, {
+      inputPer1M: cfg.inputPer1M,
+      outputPer1M: cfg.outputPer1M,
+    });
     byFeature[f] = {
       requests: g("requests"),
       inputTokens: g("input"),
       outputTokens: g("output"),
       errors: g("errors"),
       practice: g("practice"),
-      estimatedCostUSD: cost(g("input"), g("output"), cfg),
+      estimatedCostUSD: costUSD(g("input"), g("output"), price),
+      model,
+      inputPer1M: price.inputPer1M,
+      outputPer1M: price.outputPer1M,
     };
   }
   const input = Object.values(byFeature).reduce((s, f) => s + f.inputTokens, 0);
-  const output = Object.values(byFeature).reduce((s, f) => s + f.outputTokens, 0);
+  const output = Object.values(byFeature).reduce(
+    (s, f) => s + f.outputTokens,
+    0,
+  );
   return {
     day,
-    limits: { perSessionDay: cfg.perSessionDay, globalDay: cfg.globalDay, total: cfg.total },
+    limits: {
+      perSessionDay: cfg.perSessionDay,
+      globalDay: cfg.globalDay,
+      total: cfg.total,
+    },
     used: { today, total },
-    remaining: { today: Math.max(0, cfg.globalDay - today), total: Math.max(0, cfg.total - total) },
+    remaining: {
+      today: Math.max(0, cfg.globalDay - today),
+      total: Math.max(0, cfg.total - total),
+    },
     byFeature,
     tokens: { input, output },
-    estimatedCostUSD: cost(input, output, cfg),
-    pricing: { model: cfg.model, inputPer1M: cfg.inputPer1M, outputPer1M: cfg.outputPer1M },
+    estimatedCostUSD: Object.values(byFeature).reduce(
+      (s, f) => s + f.estimatedCostUSD,
+      0,
+    ),
+    pricing: {
+      model: cfg.model,
+      inputPer1M: cfg.inputPer1M,
+      outputPer1M: cfg.outputPer1M,
+    },
     storage: store.kind,
   };
 }

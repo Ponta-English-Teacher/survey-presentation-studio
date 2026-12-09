@@ -21,7 +21,13 @@
 
 export const DEFAULT_KEY_PREFIX = "survey-presentation-studio:";
 /** The only Redis commands this app sends. */
-export const ALLOWED_COMMANDS = ["INCRBY", "EXPIRE", "GET", "HINCRBY", "HGETALL"] as const;
+export const ALLOWED_COMMANDS = [
+  "INCRBY",
+  "EXPIRE",
+  "GET",
+  "HINCRBY",
+  "HGETALL",
+] as const;
 const PREFIX_FORMAT = /^[A-Za-z0-9._-]{3,64}:$/;
 
 export function isValidPrefix(prefix: string): boolean {
@@ -29,13 +35,27 @@ export function isValidPrefix(prefix: string): boolean {
 }
 
 /** Throws unless every command is allowed and every key starts with the prefix. */
-export function assertAllowed(commands: (string | number)[][], prefix: string): void {
-  if (!isValidPrefix(prefix)) throw new Error("Usage store refused: invalid key prefix.");
+export function assertAllowed(
+  commands: (string | number)[][],
+  prefix: string,
+): void {
+  if (!isValidPrefix(prefix))
+    throw new Error("Usage store refused: invalid key prefix.");
   for (const [name, key] of commands) {
-    if (!(ALLOWED_COMMANDS as readonly string[]).includes(String(name).toUpperCase())) {
-      throw new Error(`Usage store refused: command ${String(name)} is not allowed.`);
+    if (
+      !(ALLOWED_COMMANDS as readonly string[]).includes(
+        String(name).toUpperCase(),
+      )
+    ) {
+      throw new Error(
+        `Usage store refused: command ${String(name)} is not allowed.`,
+      );
     }
-    if (typeof key !== "string" || !key.startsWith(prefix) || key.length === prefix.length) {
+    if (
+      typeof key !== "string" ||
+      !key.startsWith(prefix) ||
+      key.length === prefix.length
+    ) {
       throw new Error("Usage store refused: key outside this app's prefix.");
     }
   }
@@ -69,7 +89,14 @@ export class MemoryStore implements UsageStore {
   async incr(key: string, by = 1, ttlSeconds?: number) {
     const e = this.live(key);
     const value = (e?.value ?? 0) + by;
-    this.values.set(key, { value, expires: e ? e.expires : ttlSeconds ? this.now() + ttlSeconds * 1000 : undefined });
+    this.values.set(key, {
+      value,
+      expires: e
+        ? e.expires
+        : ttlSeconds
+          ? this.now() + ttlSeconds * 1000
+          : undefined,
+    });
     return value;
   }
   async get(key: string) {
@@ -95,7 +122,7 @@ export class RedisRestStore implements UsageStore {
     private url: string,
     private token: string,
     readonly prefix: string = DEFAULT_KEY_PREFIX,
-    private fetchFn: Fetch = fetch
+    private fetchFn: Fetch = fetch,
   ) {}
 
   /** Callers use short keys ("ai:total"); Redis sees "<prefix>ai:total". */
@@ -107,7 +134,10 @@ export class RedisRestStore implements UsageStore {
     assertAllowed(commands, this.prefix);
     const res = await this.fetchFn(`${this.url.replace(/\/$/, "")}/pipeline`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(commands),
       cache: "no-store",
     });
@@ -135,9 +165,12 @@ export class RedisRestStore implements UsageStore {
     if (cmds.length) await this.pipeline(cmds);
   }
   async hgetall(key: string) {
-    const [flat] = (await this.pipeline([["HGETALL", this.k(key)]])) as [string[] | null];
+    const [flat] = (await this.pipeline([["HGETALL", this.k(key)]])) as [
+      string[] | null,
+    ];
     const out: Record<string, number> = {};
-    for (let i = 0; flat && i < flat.length; i += 2) out[flat[i]] = Number(flat[i + 1]);
+    for (let i = 0; flat && i < flat.length; i += 2)
+      out[flat[i]] = Number(flat[i + 1]);
     return out;
   }
 }
@@ -154,7 +187,12 @@ export function usageStoreFor(env: Env): UsageStore {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
   // An invalid prefix is not "fixed": every command is then refused, so live AI fails closed.
-  if (url && token) return new RedisRestStore(url, token, env.USAGE_KEY_PREFIX ?? DEFAULT_KEY_PREFIX);
+  if (url && token)
+    return new RedisRestStore(
+      url,
+      token,
+      env.USAGE_KEY_PREFIX ?? DEFAULT_KEY_PREFIX,
+    );
   shared.__spsUsageMemory ??= new MemoryStore();
   return shared.__spsUsageMemory;
 }

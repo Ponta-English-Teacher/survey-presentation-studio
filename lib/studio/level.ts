@@ -61,7 +61,7 @@ export function isLevelRequest(body: unknown): body is LevelRequest {
 }
 
 const LEVEL_GUIDE: Record<Level, string> = {
-  A2: "A2 (basic): short simple sentences (about 8–12 words), the most common everyday words, present and past simple, 'and', 'but', 'because'.",
+  A2: "A2 (basic): short simple sentences (about 8–12 words), the most common everyday words, present and past simple, 'and', 'but', 'so'.",
   B1: "B1 (intermediate): clear sentences of moderate length, common words, simple linking words ('however', 'so', 'for example').",
   B2: "B2 (upper-intermediate): natural, fluent sentences with some variety, precise everyday academic words ('suggests', 'compared with', 'tend to').",
   C1: "C1 (advanced): varied, well-connected sentences and precise vocabulary, still clear and natural to say aloud.",
@@ -74,6 +74,16 @@ RULES (very important)
 - Keep every number exactly as written (e.g. "6 of 23 (26.1%)" stays "6 of 23 (26.1%)"). Do not round, remove, add or calculate numbers.
 - Do not add any new facts, results, groups, reasons, explanations, opinions or conclusions. If the narration says "may" or "one possible reason", keep it as a possibility.
 - Never say that one thing causes, leads to or proves another.
+
+SIMPLER ENGLISH, SAME FINDINGS
+Simplify the language, never the research findings. Every finding, comparison and limitation must still be there and mean exactly the same.
+- Name the subject of every sentence: say who or what you mean ("students with personal contact", "the no-contact group", "personal contact"). Do not start a sentence with "This", "It", "They", "These", "That" or "Those" followed by a verb; repeat the noun instead.
+  Bad: "This may be related to more positive attitudes."
+  Good: "Personal contact may be related to more positive attitudes."
+- Keep the relationship between the two things exactly as it is: which group, which answer, and which direction (more or less, higher or lower). It is a relationship in our survey, not a cause.
+- Keep the degree of certainty. Words such as "may", "might", "tend to", "about" and "in our survey" stay. Do not make a claim stronger ("shows", "all", "always") or weaker.
+- Keep each number in the same sentence as what it describes ("26.1% of students with current contact felt positive").
+- Use short, natural spoken sentences for the level. You may split a long sentence, but each new sentence must still say who or what it is about.
 - Keep the speaker's voice ("we", "our survey", "I think"). It is spoken English for a classroom presentation.
 - Return one narration per slide, in the same order, the same number of items. If a narration is empty, return an empty string.`;
 
@@ -120,6 +130,17 @@ function sentences(text: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Sentences that start with a pronoun and a verb ("This may be related…",
+ * "It is about…", "They felt…"), which leave the listener guessing who or what
+ * is meant. "This suggests that <subject>…" introduces a full clause, so it is fine.
+ */
+const UNCLEAR_START =
+  /^(this|it|they|these|that|those)\s+(is|are|was|were|may|might|can|could|will|would|seems?|looks?|has|have|had|felt|feel|tends?|shows?|means?|suggests?|indicates?)\b(?!\s+that\s+(?!is\b|are\b|was\b|were\b))/i;
+export const unclearStarts = (text: string) =>
+  sentences(text).filter((s) => UNCLEAR_START.test(s.replace(/^["“(]+/, "")))
+    .length;
+
 /** Why a new narration cannot be used for this slide, or null when it is fine. */
 export function narrationProblem(
   original: LevelSlide,
@@ -141,6 +162,8 @@ export function narrationProblem(
   const lost = [...had].filter((n) => !now.has(n));
   if (lost.length)
     return `It left out numbers from your narration (${lost.join(", ")}).`;
+  if (unclearStarts(next) > unclearStarts(original.narration))
+    return 'It used unclear words such as "this" or "they" instead of saying who or what is meant.';
   const addedTone = sentences(next).filter(isDiscouraged);
   if (addedTone.length && !sentences(original.narration).some(isDiscouraged))
     return "It added a claim about causes or proof.";

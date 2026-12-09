@@ -497,3 +497,42 @@ describe("narration level (one optional AI request)", () => {
     expect(isLevelRequest({ level: "B1", slides: [] })).toBe(false);
   });
 });
+
+describe("narration level keeps the meaning clear (no live AI)", () => {
+  const original = {
+    title: "Contact and impressions",
+    bullets: ["Currently: rated 4 or 5, 6 of 23 (26.1%)", "No contact: rated 4 or 5, 1 of 30 (3.3%)"],
+    narration:
+      "Among respondents who currently have personal contact, 26.1% expressed a positive impression, compared with only 3.3% of those without contact. This suggests that personal contact may be associated with more favourable attitudes, although students who already feel positive might also seek more contact.",
+  };
+
+  it("the prompt tells the AI to simplify the English, not the findings", async () => {
+    const { LEVEL_SYSTEM_PROMPT } = await import("../../lib/studio/level");
+    expect(LEVEL_SYSTEM_PROMPT).toContain("Simplify the language, never the research findings.");
+    expect(LEVEL_SYSTEM_PROMPT).toContain("Name the subject of every sentence");
+    expect(LEVEL_SYSTEM_PROMPT).toContain('Bad: "This may be related to more positive attitudes."');
+    expect(LEVEL_SYSTEM_PROMPT).toContain("Keep the degree of certainty.");
+    expect(LEVEL_SYSTEM_PROMPT).toContain("which direction (more or less, higher or lower)");
+    expect(LEVEL_SYSTEM_PROMPT).toContain("Keep each number in the same sentence as what it describes");
+  });
+
+  it("keeps the old narration when the rewrite loses its subject (the real A2 example)", () => {
+    const realA2 =
+      "For students with current contact, 26.1% felt positive. For students without contact, only 3.3% felt positive. This may be related to more positive attitudes. But positive students might also seek more contact.";
+    expect(narrationProblem(original, realA2)).toMatch(/unclear words/);
+  });
+
+  it("accepts a short rewrite that names who or what it means", () => {
+    const clear =
+      "In our survey, 26.1% of students with current contact felt positive. Only 3.3% of students without contact felt positive. Personal contact may be related to more positive attitudes. But students who already feel positive might also look for more contact.";
+    expect(narrationProblem(original, clear)).toBeNull();
+    // "This suggests that <subject> …" introduces a full clause, so it is clear.
+    expect(narrationProblem(original, "26.1% of students with contact felt positive, but only 3.3% without contact. This suggests that personal contact may matter.")).toBeNull();
+  });
+
+  it("does not object to pronoun starts the students already used themselves", () => {
+    const own = { title: "Intro", bullets: [], narration: "It is about our survey. It was fun." };
+    expect(narrationProblem(own, "It is about our survey. It was fun to do.")).toBeNull();
+    expect(narrationProblem(own, "It is about our survey. It was fun. It is short.")).toMatch(/unclear words/);
+  });
+});
