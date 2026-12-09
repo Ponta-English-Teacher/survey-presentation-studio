@@ -301,6 +301,21 @@ export default function AdvicePage() {
               ))}
             </div>
 
+            <section className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-blue-900">Presentation Studio</p>
+                <p className="text-sm text-blue-700">
+                  Turn this advice into slides with real graphs and your narration, edit them, and present them here.
+                </p>
+              </div>
+              <Link
+                href="/studio"
+                className="flex-shrink-0 text-center bg-blue-600 text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-blue-700"
+              >
+                Open Presentation Studio →
+              </Link>
+            </section>
+
             <section className="bg-white border border-gray-200 rounded-2xl p-5 space-y-3">
               <h2 className="text-base font-semibold text-gray-900">
                 Presentation tools (optional)

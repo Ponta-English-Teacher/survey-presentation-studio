@@ -1,0 +1,217 @@
+/**
+ * Presentation Studio: "Adjust narration level" (A2 / B1 / B2 / C1).
+ *
+ * One AI request for the whole deck, only when the student asks for it.
+ * The AI may only change the wording. Each new narration is checked against
+ * its own slide: every number must already be in that slide (title, bullets
+ * or the current narration), and no cause/"proves"-style claim may be added.
+ * A narration that fails the check is not used: the slide keeps its current one.
+ */
+import type { AiRunContext } from "../ai-protection";
+import { isDiscouraged } from "../presentation-coach/guard";
+import { isReasoningModel } from "../advice/service";
+import { LEVELS, LIMITS, type Level } from "./deck";
+
+export interface LevelSlide {
+  title: string;
+  bullets: string[];
+  narration: string;
+}
+
+export interface LevelRequest {
+  level: Level;
+  slides: LevelSlide[];
+}
+
+export interface LevelResult {
+  source: "ai" | "mock";
+  level: Level;
+  /** One per requested slide: the new narration, or the current one when it was kept. */
+  narrations: string[];
+  /** Slides (0-based, in the request) whose narration was kept, and why. */
+  kept: { index: number; reason: string }[];
+}
+
+export const MAX_LEVEL_SLIDES = LIMITS.slides;
+
+export function isLevelRequest(body: unknown): body is LevelRequest {
+  const b = body as LevelRequest;
+  return (
+    !!b &&
+    typeof b === "object" &&
+    typeof b.level === "string" &&
+    b.level in LEVELS &&
+    Array.isArray(b.slides) &&
+    b.slides.length > 0 &&
+    b.slides.length <= MAX_LEVEL_SLIDES &&
+    b.slides.every(
+      (s) =>
+        !!s &&
+        typeof s.title === "string" &&
+        s.title.length <= LIMITS.title &&
+        typeof s.narration === "string" &&
+        s.narration.length <= LIMITS.narration &&
+        Array.isArray(s.bullets) &&
+        s.bullets.length <= LIMITS.bullets &&
+        s.bullets.every(
+          (x) => typeof x === "string" && x.length <= LIMITS.bullet,
+        ),
+    )
+  );
+}
+
+const LEVEL_GUIDE: Record<Level, string> = {
+  A2: "A2 (basic): short simple sentences (about 8–12 words), the most common everyday words, present and past simple, 'and', 'but', 'because'.",
+  B1: "B1 (intermediate): clear sentences of moderate length, common words, simple linking words ('however', 'so', 'for example').",
+  B2: "B2 (upper-intermediate): natural, fluent sentences with some variety, precise everyday academic words ('suggests', 'compared with', 'tend to').",
+  C1: "C1 (advanced): varied, well-connected sentences and precise vocabulary, still clear and natural to say aloud.",
+};
+
+export const LEVEL_SYSTEM_PROMPT = `You are an English teacher helping university students in Japan present their survey results. Rewrite the spoken narration of each slide at the requested English level.
+
+RULES (very important)
+- Change only the wording and sentence structure. Keep exactly the same meaning, facts and ideas, in the same order.
+- Keep every number exactly as written (e.g. "6 of 23 (26.1%)" stays "6 of 23 (26.1%)"). Do not round, remove, add or calculate numbers.
+- Do not add any new facts, results, groups, reasons, explanations, opinions or conclusions. If the narration says "may" or "one possible reason", keep it as a possibility.
+- Never say that one thing causes, leads to or proves another.
+- Keep the speaker's voice ("we", "our survey", "I think"). It is spoken English for a classroom presentation.
+- Return one narration per slide, in the same order, the same number of items. If a narration is empty, return an empty string.`;
+
+export const LEVEL_SCHEMA = {
+  type: "object",
+  properties: { narrations: { type: "array", items: { type: "string" } } },
+  required: ["narrations"],
+  additionalProperties: false,
+} as const;
+
+export function buildLevelPrompt(req: LevelRequest): string {
+  return [
+    `TARGET LEVEL: ${LEVEL_GUIDE[req.level]}`,
+    "",
+    ...req.slides.flatMap((s, i) => [
+      `--- SLIDE ${i + 1}: ${s.title}`,
+      ...(s.bullets.filter((b) => b.trim()).length
+        ? [
+            "On the slide:",
+            ...s.bullets.filter((b) => b.trim()).map((b) => `- ${b}`),
+          ]
+        : []),
+      "Narration:",
+      s.narration.trim() || "(empty)",
+      "",
+    ]),
+    `Return exactly ${req.slides.length} narrations.`,
+  ].join("\n");
+}
+
+// ── Checking ─────────────────────────────────────────────────────────────────
+
+/** Numbers in a text ("26.1%", "6", "1–2" → "1", "2"), comparable across texts. */
+export function numbersIn(text: string): string[] {
+  return (text.replace(/,(?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map(
+    (n) => String(Number(n)),
+  );
+}
+
+function sentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?]["”’)]?)\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Why a new narration cannot be used for this slide, or null when it is fine. */
+export function narrationProblem(
+  original: LevelSlide,
+  next: string,
+): string | null {
+  if (!next.trim())
+    return original.narration.trim() ? "The new narration was empty." : null;
+  if (next.length > LIMITS.narration) return "The new narration was too long.";
+  const allowed = new Set(
+    numbersIn(
+      [original.title, ...original.bullets, original.narration].join(" "),
+    ),
+  );
+  const extra = numbersIn(next).filter((n) => !allowed.has(n));
+  if (extra.length)
+    return `It contained numbers that are not on this slide (${[...new Set(extra)].join(", ")}).`;
+  const had = new Set(numbersIn(original.narration));
+  const now = new Set(numbersIn(next));
+  const lost = [...had].filter((n) => !now.has(n));
+  if (lost.length)
+    return `It left out numbers from your narration (${lost.join(", ")}).`;
+  const addedTone = sentences(next).filter(isDiscouraged);
+  if (addedTone.length && !sentences(original.narration).some(isDiscouraged))
+    return "It added a claim about causes or proof.";
+  return null;
+}
+
+export function validateLevel(
+  raw: { narrations?: unknown },
+  req: LevelRequest,
+  source: "ai" | "mock",
+): LevelResult {
+  const got = Array.isArray(raw?.narrations) ? raw.narrations : [];
+  const kept: LevelResult["kept"] = [];
+  const narrations = req.slides.map((s, i) => {
+    const next =
+      typeof got[i] === "string"
+        ? (got[i] as string).replace(/\s+\n/g, "\n").trim()
+        : "";
+    if (!s.narration.trim()) return s.narration;
+    const problem =
+      got.length !== req.slides.length
+        ? "The AI did not return one narration per slide."
+        : narrationProblem(s, next);
+    if (problem) {
+      kept.push({ index: i, reason: problem });
+      return s.narration;
+    }
+    return next;
+  });
+  return { source, level: req.level, narrations, kept };
+}
+
+// ── Practice mode and the AI call ────────────────────────────────────────────
+
+export function mockLevel(req: LevelRequest): { narrations: string[] } {
+  // Practice mode never rewrites: it returns the narration unchanged (no cost).
+  return { narrations: req.slides.map((s) => s.narration) };
+}
+
+export async function runLevel(
+  req: LevelRequest,
+  ctx: AiRunContext,
+): Promise<LevelResult> {
+  if (ctx.mode === "mock") return validateLevel(mockLevel(req), req, "mock");
+  const model = ctx.model;
+  const client = ctx.createClient();
+  const response = await client.chat.completions.create({
+    model,
+    messages: [
+      { role: "system", content: LEVEL_SYSTEM_PROMPT },
+      { role: "user", content: buildLevelPrompt(req) },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "narration_level",
+        strict: true,
+        schema: LEVEL_SCHEMA,
+      },
+    },
+    max_completion_tokens: ctx.maxOutputTokens,
+    ...(isReasoningModel(model)
+      ? { reasoning_effort: "low" }
+      : { temperature: 0.3 }),
+  });
+  const choice = response.choices[0] as {
+    message: { content: string | null };
+    finish_reason?: string;
+  };
+  if (!choice?.message.content) throw new Error("No response from AI.");
+  if (choice.finish_reason === "length")
+    throw new Error("The AI answer was cut off (output limit reached).");
+  return validateLevel(JSON.parse(choice.message.content), req, "ai");
+}

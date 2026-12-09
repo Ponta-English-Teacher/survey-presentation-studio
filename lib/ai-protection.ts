@@ -20,13 +20,14 @@ import { sessionFromCookieHeader, sessionSecret, type SessionClaims } from "./se
 import { estimateTokens, LIMIT_MESSAGES, recordPractice, recordUsage, reserveRequest, usageConfig } from "./usage/limits";
 import { usageStoreFor, type Env, type UsageStore } from "./usage/store";
 
-export type AiFeature = "advice" | "narration" | "express";
+export type AiFeature = "advice" | "narration" | "level" | "express";
 
 export const AI_FEATURES: Record<AiFeature, { label: string; maxOutputTokens: number }> = {
   // Generous on purpose (a reasoning model also spends output tokens on thinking):
   // one complete answer is better than several partial ones.
   advice: { label: "AI Presentation Advice", maxOutputTokens: 24000 },
   narration: { label: "Develop Your Narration", maxOutputTokens: 8000 },
+  level: { label: "Presentation Studio: narration level", maxOutputTokens: 16000 },
   express: { label: "Help Me Say It in English", maxOutputTokens: 600 },
 };
 
@@ -63,7 +64,7 @@ export const DEFAULT_ADVICE_MODEL = "gpt-5";
 
 export function featureModel(feature: AiFeature, env: Env, general: string): string {
   // Narration feedback judges ideas against the data, so it uses the same stronger model.
-  return feature === "advice" || feature === "narration" ? env.OPENAI_ADVICE_MODEL || DEFAULT_ADVICE_MODEL : general;
+  return feature === "advice" || feature === "narration" || feature === "level" ? env.OPENAI_ADVICE_MODEL || DEFAULT_ADVICE_MODEL : general;
 }
 
 export function aiDisabled(env: Env): boolean {

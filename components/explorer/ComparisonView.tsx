@@ -76,10 +76,13 @@ export default function ComparisonView({
   comparison,
   smallGroups,
   display = DEFAULT_DISPLAY,
+  chartOnly = false,
 }: {
   comparison: GroupComparison;
   smallGroups: string[];
   display?: ComparisonDisplay;
+  /** Slides: the chart without the table and notes. */
+  chartOnly?: boolean;
 }) {
   const { groups, target } = comparison;
   const exporting = useExporting();
@@ -150,81 +153,85 @@ export default function ComparisonView({
         ) : (
           <StackedBars groups={rows} options={options} ordered={ordered} />
         )}
-        <div className="overflow-x-auto border border-gray-100 rounded-lg">
-          <table className="min-w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className={th}>Group</th>
-                <th className={th}>Answered</th>
-                {options.map((o) => (
-                  <th key={o} className={th} title={o}>
-                    {!exporting && o.length > 24 ? `${o.slice(0, 22)}…` : o}
-                  </th>
-                ))}
-                {ordered &&
-                  !combine &&
-                  first.kind === "categorical" &&
-                  first.codedSummary !== undefined && (
-                    <th className={th}>Mean</th>
-                  )}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const s = r.analysis.stats;
-                return (
-                  <tr key={r.label} className="border-t border-gray-100">
-                    <td className={`${td} font-medium`}>{r.label}</td>
-                    <td className={td}>
-                      {r.valid}
-                      {r.analysis.basis.respondents !== r.valid && (
-                        <span className="text-gray-400">
-                          {" "}
-                          / {r.analysis.basis.respondents}
-                        </span>
-                      )}
-                    </td>
-                    {options.map((o) => {
-                      const v = r.values.find((x) => x.label === o);
-                      return (
-                        <td key={o} className={td}>
-                          {v ? (
-                            <>
-                              {v.count}{" "}
-                              <span className="text-gray-400">
-                                ({pct(v.percent)})
-                              </span>
-                            </>
-                          ) : (
-                            "–"
-                          )}
-                        </td>
-                      );
-                    })}
+        {!chartOnly && (
+          <>
+            <div className="overflow-x-auto border border-gray-100 rounded-lg">
+              <table className="min-w-full">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className={th}>Group</th>
+                    <th className={th}>Answered</th>
+                    {options.map((o) => (
+                      <th key={o} className={th} title={o}>
+                        {!exporting && o.length > 24 ? `${o.slice(0, 22)}…` : o}
+                      </th>
+                    ))}
                     {ordered &&
                       !combine &&
                       first.kind === "categorical" &&
                       first.codedSummary !== undefined && (
-                        <td className={td}>
-                          {s.kind === "categorical" && s.codedSummary
-                            ? num(s.codedSummary.mean)
-                            : "–"}
-                        </td>
+                        <th className={th}>Mean</th>
                       )}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-xs text-gray-500">
-          Percentages are within each group (out of the people in that group who
-          answered).
-          {combine &&
-            " Categories are combined for this graph only; the survey answers are unchanged."}
-          {first.kind === "multiple" &&
-            " People could select more than one option, so a group's percentages add up to more than 100%."}
-        </p>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const s = r.analysis.stats;
+                    return (
+                      <tr key={r.label} className="border-t border-gray-100">
+                        <td className={`${td} font-medium`}>{r.label}</td>
+                        <td className={td}>
+                          {r.valid}
+                          {r.analysis.basis.respondents !== r.valid && (
+                            <span className="text-gray-400">
+                              {" "}
+                              / {r.analysis.basis.respondents}
+                            </span>
+                          )}
+                        </td>
+                        {options.map((o) => {
+                          const v = r.values.find((x) => x.label === o);
+                          return (
+                            <td key={o} className={td}>
+                              {v ? (
+                                <>
+                                  {v.count}{" "}
+                                  <span className="text-gray-400">
+                                    ({pct(v.percent)})
+                                  </span>
+                                </>
+                              ) : (
+                                "–"
+                              )}
+                            </td>
+                          );
+                        })}
+                        {ordered &&
+                          !combine &&
+                          first.kind === "categorical" &&
+                          first.codedSummary !== undefined && (
+                            <td className={td}>
+                              {s.kind === "categorical" && s.codedSummary
+                                ? num(s.codedSummary.mean)
+                                : "–"}
+                            </td>
+                          )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-gray-500">
+              Percentages are within each group (out of the people in that group
+              who answered).
+              {combine &&
+                " Categories are combined for this graph only; the survey answers are unchanged."}
+              {first.kind === "multiple" &&
+                " People could select more than one option, so a group's percentages add up to more than 100%."}
+            </p>
+          </>
+        )}
       </div>
     );
   }
@@ -249,33 +256,35 @@ export default function ComparisonView({
               median: s!.median,
             }))}
         />
-        <div className="overflow-x-auto border border-gray-100 rounded-lg">
-          <table className="min-w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                {["Group", "n", "Mean", "Median", "Lowest", "Highest"].map(
-                  (h) => (
-                    <th key={h} className={th}>
-                      {h}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {stats.map(({ g, s }) => (
-                <tr key={g.label} className="border-t border-gray-100">
-                  <td className={`${td} font-medium`}>{g.label}</td>
-                  <td className={td}>{s ? s.n : 0}</td>
-                  <td className={td}>{s ? num(s.mean) : "–"}</td>
-                  <td className={td}>{s ? num(s.median) : "–"}</td>
-                  <td className={td}>{s ? num(s.min) : "–"}</td>
-                  <td className={td}>{s ? num(s.max) : "–"}</td>
+        {!chartOnly && (
+          <div className="overflow-x-auto border border-gray-100 rounded-lg">
+            <table className="min-w-full">
+              <thead className="bg-gray-50">
+                <tr>
+                  {["Group", "n", "Mean", "Median", "Lowest", "Highest"].map(
+                    (h) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ),
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {stats.map(({ g, s }) => (
+                  <tr key={g.label} className="border-t border-gray-100">
+                    <td className={`${td} font-medium`}>{g.label}</td>
+                    <td className={td}>{s ? s.n : 0}</td>
+                    <td className={td}>{s ? num(s.mean) : "–"}</td>
+                    <td className={td}>{s ? num(s.median) : "–"}</td>
+                    <td className={td}>{s ? num(s.min) : "–"}</td>
+                    <td className={td}>{s ? num(s.max) : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     );
   }

@@ -1,0 +1,433 @@
+/**
+ * Presentation Studio: the slide deck.
+ *
+ * Pure functions only (no network, no AI). The deck is built from the AI
+ * Presentation Support results the student already has: checked evidence,
+ * the student's own narration, and real graphs drawn from the survey data.
+ * Every comparison the student chose gets a slide, even if the AI did not
+ * discuss it (its bullets are calculated by the app).
+ *
+ * Adapted from the Stage 5 Presentation Studio of the Research Start App
+ * (levels, limits, edit and navigation helpers).
+ */
+import type { SurveyDataset } from "../engine";
+import { describeQuestion } from "../engine";
+import { pct, num } from "../explorer/findings";
+import { scaleHalves } from "../presentation-coach/evidence";
+import type { ResearchContext } from "../research-context";
+import {
+  answerGroups,
+  computeComparison,
+  pairKey,
+  type ChosenComparison,
+  type DisplaySetting,
+  type GroupSpec,
+} from "../advice/comparisons";
+import type { AdviceResult } from "../advice/types";
+import type { NarrationWork } from "../advice/narration";
+
+export const SCHEMA = 1;
+export const LEVELS = {
+  A2: "A2 — Basic English",
+  B1: "B1 — Intermediate English",
+  B2: "B2 — Upper-intermediate English",
+  C1: "C1 — Advanced English",
+} as const;
+export type Level = keyof typeof LEVELS;
+export const DEFAULT_LEVEL: Level = "B1";
+export const LIMITS = {
+  slides: 40,
+  title: 200,
+  bullets: 12,
+  bullet: 400,
+  narration: 3000,
+};
+
+export type GraphRef =
+  | { kind: "question"; header: string }
+  | {
+      kind: "comparison";
+      groupHeader: string;
+      targetHeader: string;
+      groups: GroupSpec[];
+    };
+
+export interface Slide {
+  id: string;
+  title: string;
+  bullets: string[];
+  narration: string;
+  graph: GraphRef | null;
+}
+
+export interface Deck {
+  schema: number;
+  /** The narration level last applied with "Adjust narration" (null: as built). */
+  level: Level | null;
+  /** The advice the deck was built from (to notice newer advice). */
+  adviceGeneratedAt: string;
+  builtAt: string;
+  updatedAt: string;
+  slides: Slide[];
+}
+
+export const validLevel = (v: unknown): Level =>
+  typeof v === "string" && v in LEVELS ? (v as Level) : DEFAULT_LEVEL;
+
+let counter = 0;
+export function newSlideId(): string {
+  counter = (counter + 1) % 1e6;
+  return `s${Date.now().toString(36)}${counter.toString(36)}`;
+}
+
+export const emptySlide = (): Slide => ({
+  id: newSlideId(),
+  title: "",
+  bullets: [],
+  narration: "",
+  graph: null,
+});
+
+const clip = (s: unknown, max: number) =>
+  typeof s === "string" ? s.slice(0, max) : "";
+
+// ── Building ─────────────────────────────────────────────────────────────────
+
+function graphFromId(
+  dataset: SurveyDataset,
+  advice: AdviceResult,
+  id: string,
+): GraphRef | null {
+  const c = advice.comparisons.find((x) => x.id === id);
+  if (c)
+    return {
+      kind: "comparison",
+      groupHeader: c.groupHeader,
+      targetHeader: c.targetHeader,
+      groups: c.groups,
+    };
+  const q = dataset.questions.find((x) => x.id === id);
+  return q && q.type !== "open_ended" && q.type !== "metadata"
+    ? { kind: "question", header: q.header }
+    : null;
+}
+
+const samePair = (g: GraphRef | null, c: ChosenComparison) =>
+  !!g &&
+  g.kind === "comparison" &&
+  g.groupHeader === c.groupHeader &&
+  g.targetHeader === c.targetHeader;
+
+/** Short, exact bullets for a comparison, calculated from the survey data (for chosen comparisons the AI did not discuss). */
+export function comparisonBullets(
+  dataset: SurveyDataset,
+  c: ChosenComparison,
+  display?: DisplaySetting,
+): string[] {
+  const groups = answerGroups(dataset, c.groupHeader);
+  const cmp = groups && computeComparison(dataset, { ...c, groups });
+  if (!cmp) return [];
+  return cmp.groups.slice(0, LIMITS.bullets).map((g) => {
+    const s = g.analysis.stats;
+    const n = g.analysis.basis.valid;
+    const head = `${g.label} (n = ${n})`;
+    if (s.kind === "categorical" || s.kind === "multiple") {
+      const labels = s.options.map((o) => o.label);
+      const count = (set: string[]) =>
+        s.options
+          .filter((o) => set.includes(o.label))
+          .reduce((t, o) => t + o.count, 0);
+      const share = (k: number) =>
+        `${k} of ${n} (${pct(n > 0 ? (k / n) * 100 : 0)})`;
+      if (s.kind === "categorical" && s.ordered && labels.length >= 3) {
+        const h = scaleHalves(labels);
+        const numeric = !!cmp.target.numericCoded;
+        const words = labels.length === 5 && display?.combine && numeric;
+        const hi = words
+          ? `positive (${h.upper.join("+")})`
+          : numeric
+            ? `rated ${h.upper.join(" or ")}`
+            : h.upper.join(" or ");
+        const lo = words
+          ? `negative (${h.lower.join("+")})`
+          : numeric
+            ? `rated ${h.lower.join(" or ")}`
+            : h.lower.join(" or ");
+        return `${head}: ${hi} ${share(count(h.upper))}; ${lo} ${share(count(h.lower))}`;
+      }
+      const top = [...s.options].sort((a, b) => b.count - a.count)[0];
+      return top
+        ? `${head}: most chose "${top.label}", ${share(top.count)}`
+        : `${head}: no answers`;
+    }
+    if (s.kind === "numeric" && s.summary)
+      return `${head}: average ${num(s.summary.mean)}`;
+    return `${head}`;
+  });
+}
+
+export interface BuildInput {
+  dataset: SurveyDataset;
+  advice: AdviceResult;
+  researchContext: ResearchContext;
+  narrations: Record<string, NarrationWork>;
+  chosenComparisons: ChosenComparison[];
+  comparisonDisplays: Record<string, DisplaySetting>;
+  now?: Date;
+}
+
+/** Builds the slides from the AI Presentation Support results (no AI request). */
+export function buildDeck({
+  dataset,
+  advice,
+  researchContext,
+  narrations,
+  chosenComparisons,
+  comparisonDisplays,
+  now = new Date(),
+}: BuildInput): Deck {
+  const slides: Slide[] = [];
+  const add = (s: Omit<Slide, "id">) => slides.push({ id: newSlideId(), ...s });
+  const topic = researchContext.topic?.trim();
+  const rq = researchContext.researchQuestion?.trim();
+  const hyp = researchContext.hypothesis?.trim();
+
+  add({
+    title: topic || "Our Survey Results",
+    bullets: [`A survey of ${dataset.rows.length} respondents`],
+    narration: "",
+    graph: null,
+  });
+  if (rq || hyp) {
+    add({
+      title: "Our Research Question",
+      bullets: [...(rq ? [rq] : []), ...(hyp ? [`Hypothesis: ${hyp}`] : [])],
+      narration: "",
+      graph: null,
+    });
+  }
+
+  const chosenIds = new Set(
+    advice.comparisons
+      .filter((c) =>
+        chosenComparisons.some(
+          (x) =>
+            x.groupHeader === c.groupHeader &&
+            x.targetHeader === c.targetHeader,
+        ),
+      )
+      .map((c) => c.id),
+  );
+  advice.findings.forEach((f, i) => {
+    // The main graph: a comparison the student chose, else any comparison, else a question.
+    const ids = [
+      ...f.graphs.filter((g) => chosenIds.has(g)),
+      ...f.graphs.filter((g) => /^C\d+$/.test(g)),
+      ...f.graphs,
+    ];
+    const graph =
+      ids.map((id) => graphFromId(dataset, advice, id)).find(Boolean) ?? null;
+    const own = narrations[String(i)]?.narration?.trim();
+    const bullets = f.evidence.slice(0, 4);
+    if (f.written)
+      bullets.push(
+        `${f.written.count} of ${f.written.total} written answers: ${f.written.theme}`,
+      );
+    add({
+      title: f.title,
+      bullets,
+      narration: own || f.whatWeCanSay.map((s) => s.text).join(" "),
+      graph,
+    });
+  });
+
+  // Every chosen comparison gets a slide, even if the AI did not discuss it.
+  for (const c of chosenComparisons) {
+    if (slides.some((s) => samePair(s.graph, c))) continue;
+    const groups = answerGroups(dataset, c.groupHeader);
+    if (!groups) continue;
+    add({
+      title: `${c.targetHeader} — by ${c.groupHeader}`,
+      bullets: comparisonBullets(dataset, c, comparisonDisplays[pairKey(c)]),
+      narration: "",
+      graph: {
+        kind: "comparison",
+        groupHeader: c.groupHeader,
+        targetHeader: c.targetHeader,
+        groups,
+      },
+    });
+  }
+
+  const verdict = advice.hypothesis.verdict;
+  add({
+    title: "Conclusion",
+    bullets:
+      hyp && verdict !== "no hypothesis"
+        ? [`Our hypothesis was ${verdict}.`]
+        : [],
+    narration: [advice.overview, advice.hypothesis.explanation]
+      .filter((t) => t?.trim())
+      .join(" "),
+    graph: null,
+  });
+
+  const at = now.toISOString();
+  return normalizeDeck({
+    schema: SCHEMA,
+    level: null,
+    adviceGeneratedAt: advice.generatedAt,
+    builtAt: at,
+    updatedAt: at,
+    slides,
+  })!;
+}
+
+// ── Checking saved decks ─────────────────────────────────────────────────────
+
+function validGraph(g: unknown): GraphRef | null {
+  if (!g || typeof g !== "object") return null;
+  const x = g as Record<string, unknown>;
+  if (x.kind === "question" && typeof x.header === "string")
+    return { kind: "question", header: x.header };
+  if (
+    x.kind === "comparison" &&
+    typeof x.groupHeader === "string" &&
+    typeof x.targetHeader === "string" &&
+    Array.isArray(x.groups)
+  ) {
+    const groups = (x.groups as unknown[])
+      .filter(
+        (s): s is GroupSpec =>
+          !!s &&
+          typeof (s as GroupSpec).label === "string" &&
+          Array.isArray((s as GroupSpec).members),
+      )
+      .map((s) => ({
+        label: s.label,
+        members: s.members.filter((m) => typeof m === "string"),
+      }));
+    return groups.length
+      ? {
+          kind: "comparison",
+          groupHeader: x.groupHeader,
+          targetHeader: x.targetHeader,
+          groups,
+        }
+      : null;
+  }
+  return null;
+}
+
+/** A saved deck made safe to use (sizes capped, unknown fields dropped), or null. */
+export function normalizeDeck(raw: unknown): Deck | null {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  if (!Array.isArray(d.slides)) return null;
+  const slides = (d.slides as unknown[])
+    .slice(0, LIMITS.slides)
+    .map((r): Slide => {
+      const s = (r && typeof r === "object" ? r : {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        id: typeof s.id === "string" && s.id ? s.id : newSlideId(),
+        title: clip(s.title, LIMITS.title),
+        bullets: Array.isArray(s.bullets)
+          ? s.bullets
+              .filter((b): b is string => typeof b === "string")
+              .slice(0, LIMITS.bullets)
+              .map((b) => b.slice(0, LIMITS.bullet))
+          : [],
+        narration: clip(s.narration, LIMITS.narration),
+        graph: validGraph(s.graph),
+      };
+    });
+  return {
+    schema: SCHEMA,
+    level: d.level == null ? null : validLevel(d.level),
+    adviceGeneratedAt:
+      typeof d.adviceGeneratedAt === "string" ? d.adviceGeneratedAt : "",
+    builtAt: typeof d.builtAt === "string" ? d.builtAt : "",
+    updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
+    slides,
+  };
+}
+
+// ── Editing ──────────────────────────────────────────────────────────────────
+
+const touch = (deck: Deck, slides: Slide[], now = new Date()): Deck => ({
+  ...deck,
+  slides,
+  updatedAt: now.toISOString(),
+});
+
+export function editSlide(
+  deck: Deck,
+  index: number,
+  patch: Partial<Omit<Slide, "id">>,
+): Deck {
+  if (index < 0 || index >= deck.slides.length) return deck;
+  const s = deck.slides[index];
+  const next: Slide = {
+    ...s,
+    ...(patch.title !== undefined
+      ? { title: patch.title.slice(0, LIMITS.title) }
+      : {}),
+    ...(patch.bullets !== undefined
+      ? {
+          bullets: patch.bullets
+            .slice(0, LIMITS.bullets)
+            .map((b) => b.slice(0, LIMITS.bullet)),
+        }
+      : {}),
+    ...(patch.narration !== undefined
+      ? { narration: patch.narration.slice(0, LIMITS.narration) }
+      : {}),
+    ...(patch.graph !== undefined ? { graph: patch.graph } : {}),
+  };
+  return touch(
+    deck,
+    deck.slides.map((x, i) => (i === index ? next : x)),
+  );
+}
+
+/** Adds an empty slide after `index` (or at the end). */
+export function addSlide(deck: Deck, index: number): Deck {
+  if (deck.slides.length >= LIMITS.slides) return deck;
+  const at = Math.min(Math.max(index + 1, 0), deck.slides.length);
+  const slides = [...deck.slides];
+  slides.splice(at, 0, emptySlide());
+  return touch(deck, slides);
+}
+
+export function removeSlide(deck: Deck, index: number): Deck {
+  if (deck.slides.length <= 1 || index < 0 || index >= deck.slides.length)
+    return deck;
+  return touch(
+    deck,
+    deck.slides.filter((_, i) => i !== index),
+  );
+}
+
+export function moveSlide(deck: Deck, index: number, delta: -1 | 1): Deck {
+  const j = index + delta;
+  if (index < 0 || j < 0 || j >= deck.slides.length) return deck;
+  const slides = [...deck.slides];
+  [slides[index], slides[j]] = [slides[j], slides[index]];
+  return touch(deck, slides);
+}
+
+export const visibleBullets = (s: Slide) =>
+  s.bullets.map((b) => b.trim()).filter(Boolean);
+
+/** Next slide index, kept inside the deck. */
+export function stepSlide(index: number, delta: number, count: number): number {
+  return Math.min(Math.max(index + delta, 0), Math.max(count - 1, 0));
+}
+
+/** Text form of bullets for the editor (one per line) and back. */
+export const bulletsToText = (b: string[]) => b.join("\n");
+export const textToBullets = (t: string) =>
+  t.split("\n").slice(0, LIMITS.bullets);

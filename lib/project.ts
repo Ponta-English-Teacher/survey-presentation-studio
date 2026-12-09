@@ -8,6 +8,7 @@ import type { OverrideMap } from "./engine/types";
 import type { AdviceResult } from "./advice/types";
 import type { NarrationWork } from "./advice/narration";
 import { MAX_CHOSEN, type ChosenComparison, type DisplaySetting } from "./advice/comparisons";
+import { normalizeDeck, type Deck } from "./studio/deck";
 import type { ResearchContext } from "./research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "./research-context";
 
@@ -34,6 +35,8 @@ export interface ProjectFile {
   savedComparisons: ChosenComparison[];
   /** Graph settings per comparison (display only). */
   comparisonDisplays: Record<string, DisplaySetting>;
+  /** Presentation Studio slides (titles, bullets, narration, graphs). */
+  presentation: Deck | null;
 }
 
 export interface ProjectState {
@@ -46,6 +49,7 @@ export interface ProjectState {
   chosenComparisons: ChosenComparison[];
   savedComparisons: ChosenComparison[];
   comparisonDisplays: Record<string, DisplaySetting>;
+  presentation: Deck | null;
 }
 
 export function exportProject(state: ProjectState, now = new Date()): string {
@@ -117,5 +121,6 @@ export function importProject(text: string): ProjectState {
     chosenComparisons: validChosen(data.chosenComparisons),
     savedComparisons: validChosen(data.savedComparisons, 200),
     comparisonDisplays: validDisplays(data.comparisonDisplays),
+    presentation: normalizeDeck(data.presentation),
   };
 }

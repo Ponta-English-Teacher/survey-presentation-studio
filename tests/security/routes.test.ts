@@ -61,7 +61,7 @@ describe("teacher usage endpoint", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body).toMatchObject({ mode: "practice", limits: { perSessionDay: 30, globalDay: 300, total: 2000 } });
-    expect(Object.keys(body.byFeature)).toEqual(expect.arrayContaining(["advice", "narration", "express"]));
+    expect(Object.keys(body.byFeature)).toEqual(expect.arrayContaining(["advice", "narration", "level", "express"]));
   });
 });
 
@@ -73,6 +73,8 @@ describe("AI endpoints require access", () => {
     expect((await express.POST(post("/api/express-comment", { text: "x", slideTitle: "t", facts: [] }))).status).toBe(401);
     const narration = await import("../../app/api/narration-feedback/route");
     expect((await narration.POST(post("/api/narration-feedback", {}))).status).toBe(401);
+    const level = await import("../../app/api/narration-level/route");
+    expect((await level.POST(post("/api/narration-level", {}))).status).toBe(401);
   });
 });
 
@@ -91,7 +93,7 @@ describe("legacy endpoints", () => {
 });
 
 describe("no AI request when a page opens", () => {
-  const LIVE_AI = /\/api\/(advice|express-comment|narration-feedback)/;
+  const LIVE_AI = /\/api\/(advice|express-comment|narration-feedback|narration-level)/;
   function files(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
       const p = join(dir, f);
@@ -119,7 +121,7 @@ describe("no AI request when a page opens", () => {
   it("live AI endpoints are only called from button handlers, never from effects", () => {
     const all = [...files("app"), ...files("components")];
     const callers = all.filter((f) => LIVE_AI.test(readFileSync(f, "utf8")));
-    expect(callers.sort()).toEqual(["app/(session)/coach/page.tsx", "components/advice/NarrationPanel.tsx"]);
+    expect(callers.sort()).toEqual(["app/(session)/coach/page.tsx", "app/(session)/studio/page.tsx", "components/advice/NarrationPanel.tsx"]);
     for (const f of all) for (const e of effects(readFileSync(f, "utf8"))) expect(e).not.toMatch(LIVE_AI);
     for (const f of callers) for (const e of effects(readFileSync(f, "utf8"))) expect(e).not.toContain("fetch(");
   });

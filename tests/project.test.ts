@@ -26,6 +26,17 @@ const state = {
     { groupHeader: "Year of study", targetHeader: "How often do you check AI-generated answers?" },
   ],
   comparisonDisplays: { "Year of study\u0000How often do you check AI-generated answers?": { chart: "grouped" as const, combine: true } },
+  presentation: {
+    schema: 1,
+    level: "A2" as const,
+    adviceGeneratedAt: "2026-12-04T00:00:00.000Z",
+    builtAt: "2026-12-04T00:00:00.000Z",
+    updatedAt: "2026-12-04T00:00:00.000Z",
+    slides: [
+      { id: "s1", title: "Trust by year", bullets: ["1st year (n = 8): rated 4 or 5 4 of 8 (50.0%)"], narration: "Edited by me.", graph: { kind: "comparison" as const, groupHeader: "Year of study", targetHeader: "How much do you trust AI-generated English? (1–5)", groups: [{ label: "1st year", members: ["1st year"] }] } },
+      { id: "s2", title: "Conclusion", bullets: [], narration: "", graph: null },
+    ],
+  },
 };
 
 describe("saving and opening a project", () => {
@@ -39,6 +50,7 @@ describe("saving and opening a project", () => {
     const back = importProject(JSON.stringify(old));
     expect(back.chosenComparisons).toEqual([]);
     expect(back.savedComparisons).toEqual([]);
+    expect(importProject(JSON.stringify({ ...old, presentation: undefined })).presentation).toBeNull();
   });
 
   it("gives a readable file name", () => {

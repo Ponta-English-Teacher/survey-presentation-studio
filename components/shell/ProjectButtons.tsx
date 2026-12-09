@@ -7,14 +7,14 @@ import { exportProject, importProject, projectFileName } from "@/lib/project";
 
 /** Save the whole project as a JSON file, or open a saved one (no AI request). */
 export default function ProjectButtons({ openOnly = false }: { openOnly?: boolean }) {
-  const { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays, loadProject } = useSession();
+  const { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays, presentation, loadProject } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
 
   function save() {
     if (!base) return;
-    const state = { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays };
+    const state = { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays, presentation };
     const blob = new Blob([exportProject(state)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -29,7 +29,7 @@ export default function ProjectButtons({ openOnly = false }: { openOnly?: boolea
       const p = importProject(await file.text());
       loadProject(p);
       setMessage(null);
-      router.push(p.advice ? "/coach" : "/findings");
+      router.push(p.presentation ? "/studio" : p.advice ? "/coach" : "/findings");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Could not open this file.");
     }

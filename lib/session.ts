@@ -9,6 +9,7 @@ import type { SelectedFinding } from "./explorer/findings";
 import type { AdviceResult } from "./advice/types";
 import type { NarrationWork } from "./advice/narration";
 import type { ChosenComparison, DisplaySetting } from "./advice/comparisons";
+import type { Deck } from "./studio/deck";
 
 // The subset of session state that can be serialized to localStorage.
 // Derived values (allPivots, findings) are excluded — they are recomputed
@@ -39,6 +40,8 @@ export interface SessionStorable {
   savedComparisons?: ChosenComparison[];
   /** Graph settings per comparison. */
   comparisonDisplays?: Record<string, DisplaySetting>;
+  /** Presentation Studio slides. */
+  presentation?: Deck | null;
 }
 
 export const STORAGE_KEY = "survey-session-v7";

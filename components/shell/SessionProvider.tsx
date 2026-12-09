@@ -21,6 +21,7 @@ import type { AdviceResult } from "@/lib/advice/types";
 import type { NarrationWork } from "@/lib/advice/narration";
 import { MAX_CHOSEN, sameChosen, type ChosenComparison, type DisplaySetting } from "@/lib/advice/comparisons";
 import type { ProjectState } from "@/lib/project";
+import type { Deck } from "@/lib/studio/deck";
 import type { ResearchContext } from "@/lib/research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "@/lib/research-context";
 import type { PresentationBlueprint } from "@/lib/blueprint";
@@ -71,6 +72,8 @@ export interface SessionContextValue {
   savedComparisons: ChosenComparison[];
   /** Graph settings per comparison (key: pairKey). */
   comparisonDisplays: Record<string, DisplaySetting>;
+  /** Presentation Studio slides (built from the advice, then edited by the students). */
+  presentation: Deck | null;
 
   // Legacy coach state — still read by the old Builder/Review/Notes until Phase 4
   coachRec: CoachRec | null;
@@ -106,6 +109,7 @@ export interface SessionContextValue {
   toggleChosenComparison: (c: ChosenComparison) => void;
   saveComparison: (c: ChosenComparison) => void;
   setComparisonDisplay: (key: string, d: DisplaySetting) => void;
+  setPresentation: (deck: Deck | null) => void;
   /** Removes a saved comparison (and from the AI advice). */
   removeComparison: (c: ChosenComparison) => void;
   /** Restores a saved project (no AI request). */
@@ -153,6 +157,7 @@ export default function SessionProvider({
   const [chosenComparisons, setChosenComparisons] = useState<ChosenComparison[]>([]);
   const [savedComparisons, setSavedComparisons] = useState<ChosenComparison[]>([]);
   const [comparisonDisplays, setComparisonDisplays] = useState<Record<string, DisplaySetting>>({});
+  const [presentation, setPresentationState] = useState<Deck | null>(null);
 
   // Rehydrate from localStorage on first mount
   useEffect(() => {
@@ -176,6 +181,7 @@ export default function SessionProvider({
     if (stored.chosenComparisons) setChosenComparisons(stored.chosenComparisons);
     if (stored.savedComparisons) setSavedComparisons(stored.savedComparisons);
     if (stored.comparisonDisplays) setComparisonDisplays(stored.comparisonDisplays);
+    if (stored.presentation) setPresentationState(stored.presentation);
   }, []);
 
   // If another tab of the app loads a different dataset (or clears it), reload this tab so it never
@@ -236,8 +242,9 @@ export default function SessionProvider({
       chosenComparisons,
       savedComparisons,
       comparisonDisplays,
+      presentation,
     });
-  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays]);
+  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice, narrations, chosenComparisons, savedComparisons, comparisonDisplays, presentation]);
 
   // Derived values
   const allPivots = useMemo<PivotTable[]>(() => {
@@ -270,6 +277,7 @@ export default function SessionProvider({
     setChosenComparisons([]);
     setSavedComparisons([]);
     setComparisonDisplays({});
+    setPresentationState(null);
     // A new dataset starts a new project: the previous topic, question and hypothesis are cleared too.
     setResearchContextState(DEFAULT_RESEARCH_CONTEXT);
   }, []);
@@ -334,6 +342,10 @@ export default function SessionProvider({
     setComparisonDisplays((prev) => ({ ...prev, [key]: d }));
   }, []);
 
+  const setPresentation = useCallback((deck: Deck | null) => {
+    setPresentationState(deck);
+  }, []);
+
   const removeComparison = useCallback((c: ChosenComparison) => {
     setSavedComparisons((prev) => prev.filter((x) => !sameChosen(x, c)));
     setChosenComparisons((prev) => prev.filter((x) => !sameChosen(x, c)));
@@ -349,6 +361,7 @@ export default function SessionProvider({
     setChosenComparisons(p.chosenComparisons);
     setSavedComparisons(p.savedComparisons);
     setComparisonDisplays(p.comparisonDisplays);
+    setPresentationState(p.presentation);
     setCauseColumnsState([]);
     setResultColumnsState([]);
     setSelectedIds(new Set());
@@ -442,6 +455,7 @@ export default function SessionProvider({
     setChosenComparisons([]);
     setSavedComparisons([]);
     setComparisonDisplays({});
+    setPresentationState(null);
     clearStoredSession();
   }, []);
 
@@ -459,6 +473,7 @@ export default function SessionProvider({
     chosenComparisons,
     savedComparisons,
     comparisonDisplays,
+    presentation,
     allPivots,
     findings,
     selectedIds,
@@ -481,6 +496,7 @@ export default function SessionProvider({
     toggleChosenComparison,
     saveComparison,
     setComparisonDisplay,
+    setPresentation,
     removeComparison,
     loadProject,
     toggleSelected,
