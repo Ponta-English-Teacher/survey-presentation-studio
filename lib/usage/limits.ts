@@ -65,6 +65,8 @@ export const keys = {
   total: `${P}total`,
   stats: `${P}stats`,
   login: (who: string, hour: string) => `${P}login:${who}:${hour}`,
+  /** Wrong class codes only (successful sign-ins are not counted). */
+  loginFailures: (who: string, hour: string) => `${P}loginfail:${who}:${hour}`,
   health: `${P}health`,
 };
 

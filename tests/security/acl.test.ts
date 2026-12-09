@@ -139,9 +139,9 @@ describe("routes against the restricted ACL (fake Upstash, no network)", () => {
   it("login throttling stores a hashed client id, never the IP address", async () => {
     const { POST } = await import("../../app/api/access/route");
     expect((await POST(post("/api/access", { code: "wrong" }))).status).toBe(401);
-    const loginKeys = [...up.strings.keys()].filter((k) => k.includes(":ai:login:"));
+    const loginKeys = [...up.strings.keys()].filter((k) => k.includes(":ai:loginfail:"));
     expect(loginKeys).toHaveLength(1);
-    expect(loginKeys[0].startsWith(`${PREFIX}ai:login:`)).toBe(true);
+    expect(loginKeys[0].startsWith(`${PREFIX}ai:loginfail:`)).toBe(true);
     expect(loginKeys[0]).not.toContain("203.0.113.7");
   });
 

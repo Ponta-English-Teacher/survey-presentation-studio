@@ -5,8 +5,12 @@ import { codeMatches, cookieOptions, createSessionToken, SESSION_COOKIE, session
 import { keys } from "@/lib/usage/limits";
 import { usageStoreFor } from "@/lib/usage/store";
 
-/** Failed or successful code attempts allowed per client per hour (brute-force protection). */
-const ATTEMPTS_PER_HOUR = 20;
+/**
+ * Wrong codes allowed per client per hour (brute-force protection). Only wrong
+ * codes count: a whole class signs in from one university network (one shared
+ * IP address), so successful sign-ins must never use up the allowance.
+ */
+const FAILED_ATTEMPTS_PER_HOUR = 30;
 
 /**
  * Who is trying (for brute-force throttling), without storing IP addresses:
@@ -42,17 +46,17 @@ export async function POST(request: NextRequest) {
   if (!configured) return NextResponse.json({ error: "Access codes are not set up yet." }, { status: 503 });
 
   const store = usageStoreFor(env);
+  const failKey = keys.loginFailures(clientKey(request, env.SESSION_SECRET), new Date().toISOString().slice(0, 13));
   try {
-    const hour = new Date().toISOString().slice(0, 13);
-    const attempts = await store.incr(keys.login(clientKey(request, env.SESSION_SECRET), hour), 1, 3600);
-    if (attempts > ATTEMPTS_PER_HOUR) {
-      return NextResponse.json({ error: "Too many attempts. Please wait an hour and try again." }, { status: 429 });
+    if ((await store.get(failKey)) >= FAILED_ATTEMPTS_PER_HOUR) {
+      return NextResponse.json({ error: "Too many wrong codes. Please wait an hour and try again." }, { status: 429 });
     }
   } catch {
     // If the store is down we still check the code; the AI routes themselves fail closed.
   }
 
   if (!codeMatches(body.code, configured)) {
+    await store.incr(failKey, 1, 3600).catch(() => undefined);
     return NextResponse.json({ error: "That code is not correct." }, { status: 401 });
   }
   const created = createSessionToken(role, env);

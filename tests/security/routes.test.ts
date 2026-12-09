@@ -40,11 +40,21 @@ describe("access code endpoint", () => {
     expect((await POST(post("/api/access", { code: "teacher-only", role: "teacher" }, "10.0.0.3"))).status).toBe(200);
   });
 
-  it("throttles repeated guesses", async () => {
+  it("throttles repeated wrong guesses", async () => {
     const { POST } = await import("../../app/api/access/route");
     let last = 0;
-    for (let i = 0; i < 21; i++) last = (await POST(post("/api/access", { code: `guess-${i}` }, "10.9.9.9"))).status;
+    for (let i = 0; i < 31; i++) last = (await POST(post("/api/access", { code: `guess-${i}` }, "10.9.9.9"))).status;
     expect(last).toBe(429);
+    // Even the right code is refused while throttled.
+    expect((await POST(post("/api/access", { code: "Blue-Sky" }, "10.9.9.9"))).status).toBe(429);
+  });
+
+  it("a whole class can sign in from one shared university IP address", async () => {
+    const { POST } = await import("../../app/api/access/route");
+    for (let i = 0; i < 60; i++) expect((await POST(post("/api/access", { code: "Blue-Sky" }, "10.7.7.7"))).status).toBe(200);
+    // A few typos among them do not block anyone.
+    for (let i = 0; i < 5; i++) expect((await POST(post("/api/access", { code: "blue sky?" }, "10.7.7.7"))).status).toBe(401);
+    expect((await POST(post("/api/access", { code: "Blue-Sky" }, "10.7.7.7"))).status).toBe(200);
   });
 });
 
