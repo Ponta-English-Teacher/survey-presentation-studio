@@ -336,6 +336,53 @@ export function buildDeck({
   })!;
 }
 
+/**
+ * Decks built before the title-slide update start with a plain slide
+ * ("Our Survey Results" / the topic, with "A survey of N respondents").
+ * Turns it into a title slide and moves the respondents line to the next
+ * slide. Returns the same deck when there is nothing to upgrade.
+ */
+export function upgradeTitleSlide(
+  deck: Deck,
+  text: { title: string; subtitle: string },
+): Deck {
+  const first = deck.slides[0];
+  if (!first || first.layout === "title") return deck;
+  const oldLine = first.bullets.find((b) =>
+    /^A survey of \d+ respondents$/.test(b.trim()),
+  );
+  if (!oldLine) return deck;
+  const n = oldLine.match(/\d+/)![0];
+  const generic =
+    /^our survey results$/i.test(first.title.trim()) || !first.title.trim();
+  const title: Slide = {
+    ...first,
+    layout: "title",
+    title: generic ? text.title : first.title,
+    subtitle:
+      generic || !first.title.trim()
+        ? text.subtitle
+        : first.title === text.title
+          ? text.subtitle
+          : "",
+    presenter: "",
+    date: "",
+    bullets: first.bullets.filter((b) => b !== oldLine),
+  };
+  const slides = [title, ...deck.slides.slice(1)];
+  const second = slides[1];
+  if (second && !second.bullets.some((b) => /respondents/.test(b))) {
+    slides[1] = {
+      ...second,
+      bullets: [...second.bullets, `Our survey: ${n} respondents`].slice(
+        0,
+        LIMITS.bullets,
+      ),
+    };
+  }
+  return { ...deck, slides };
+}
+
 // ── Checking saved decks ─────────────────────────────────────────────────────
 
 function validGraph(g: unknown): GraphRef | null {

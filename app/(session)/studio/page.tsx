@@ -26,6 +26,8 @@ import {
   removeSlide,
   stepSlide,
   textToBullets,
+  titleText,
+  upgradeTitleSlide,
   validLevel,
   type Deck,
   type GraphRef,
@@ -69,6 +71,20 @@ export default function StudioPage() {
     s.comparisonDisplays,
     setPresentation,
   ]);
+
+  // Slides built before the title-slide update get a meaningful title slide (no AI).
+  useEffect(() => {
+    if (!deck || !advice) return;
+    const up = upgradeTitleSlide(
+      deck,
+      titleText(
+        s.researchContext.topic,
+        s.researchContext.researchQuestion,
+        advice.findings.map((f) => f.title),
+      ),
+    );
+    if (up !== deck) setPresentation(up);
+  }, [deck, advice, s.researchContext, setPresentation]);
 
   if (!dataset) {
     return (

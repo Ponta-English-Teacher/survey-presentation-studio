@@ -14,6 +14,7 @@ import {
   stepSlide,
   visibleBullets,
   titleText,
+  upgradeTitleSlide,
 } from "../../lib/studio/deck";
 import {
   isLevelRequest,
@@ -306,6 +307,54 @@ describe("the title slide (no AI)", () => {
       editSlide(d, 0, { subtitle: "New", presenter: "Me", date: "Today" })
         .slides[0],
     ).toMatchObject({ subtitle: "New", presenter: "Me", date: "Today" });
+  });
+});
+
+describe("slides built before the title-slide update", () => {
+  it("get a meaningful title slide, and the respondents line moves to the next slide", () => {
+    const old = normalizeDeck({
+      slides: [
+        {
+          title: "Our Survey Results",
+          bullets: ["A survey of 17 respondents"],
+        },
+        { title: "Our Research Question", bullets: ["Does contact matter?"] },
+        { title: "Conclusion" },
+      ],
+    })!;
+    const up = upgradeTitleSlide(old, {
+      title: "Contact and impressions of China",
+      subtitle: "Does contact matter?",
+    });
+    expect(up.slides[0]).toMatchObject({
+      layout: "title",
+      title: "Contact and impressions of China",
+      subtitle: "Does contact matter?",
+      bullets: [],
+    });
+    expect(up.slides[1].bullets).toEqual([
+      "Does contact matter?",
+      "Our survey: 17 respondents",
+    ]);
+    // A topic title the student already had is kept.
+    const withTopic = normalizeDeck({
+      slides: [
+        { title: "My topic", bullets: ["A survey of 17 respondents"] },
+        { title: "x" },
+      ],
+    })!;
+    expect(
+      upgradeTitleSlide(withTopic, { title: "Other", subtitle: "Sub" })
+        .slides[0].title,
+    ).toBe("My topic");
+    // New decks and edited first slides are left alone.
+    expect(upgradeTitleSlide(up, { title: "X", subtitle: "Y" })).toBe(up);
+    const edited = normalizeDeck({
+      slides: [{ title: "Intro", bullets: ["Hello"] }],
+    })!;
+    expect(upgradeTitleSlide(edited, { title: "X", subtitle: "Y" })).toBe(
+      edited,
+    );
   });
 });
 
