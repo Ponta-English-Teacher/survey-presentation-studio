@@ -82,6 +82,8 @@ export function SlideView({
 }) {
   const bullets = visibleBullets(slide);
   const title = slide.title.trim();
+  if (slide.layout === "title")
+    return <TitleSlide slide={slide} large={large} />;
   return (
     <div
       className={`relative bg-white flex flex-col ${large ? "p-10 gap-6" : "p-6 gap-4"} h-full`}
@@ -123,6 +125,44 @@ export function SlideView({
       >
         {index + 1} / {count}
       </span>
+    </div>
+  );
+}
+
+/** The opening slide: a large centred title, subtitle, presenters and date. */
+function TitleSlide({ slide, large }: { slide: Slide; large: boolean }) {
+  const title = slide.title.trim();
+  const subtitle = slide.subtitle?.trim();
+  const who = slide.presenter?.trim();
+  const date = slide.date?.trim();
+  return (
+    <div
+      className={`relative h-full bg-white flex flex-col justify-center ${large ? "px-24" : "px-12"}`}
+      aria-label="Title slide"
+    >
+      <div
+        className={`absolute left-0 top-0 bottom-0 bg-blue-700 ${large ? "w-4" : "w-2"}`}
+      />
+      <h1
+        className={`font-bold text-gray-900 leading-tight ${large ? "text-6xl" : "text-3xl"} ${title ? "" : "text-gray-300"}`}
+      >
+        {title || "(No title yet)"}
+      </h1>
+      {subtitle && (
+        <p
+          className={`mt-4 text-gray-600 leading-snug ${large ? "text-3xl" : "text-lg"}`}
+        >
+          {subtitle}
+        </p>
+      )}
+      {(who || date) && (
+        <div
+          className={`border-t border-gray-200 text-gray-700 ${large ? "mt-12 pt-6 text-2xl" : "mt-6 pt-3 text-sm"}`}
+        >
+          {who && <p className="font-medium">{who}</p>}
+          {date && <p className="text-gray-500">{date}</p>}
+        </div>
+      )}
     </div>
   );
 }

@@ -41,6 +41,9 @@ export const LIMITS = {
   bullets: 12,
   bullet: 400,
   narration: 3000,
+  subtitle: 300,
+  presenter: 200,
+  date: 100,
 };
 
 export type GraphRef =
@@ -58,6 +61,11 @@ export interface Slide {
   bullets: string[];
   narration: string;
   graph: GraphRef | null;
+  /** "title": the opening slide (title, subtitle, presenters, date). Other slides omit it. */
+  layout?: "title";
+  subtitle?: string;
+  presenter?: string;
+  date?: string;
 }
 
 export interface Deck {
@@ -166,6 +174,36 @@ export function comparisonBullets(
   });
 }
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const asTitle = (t: string) =>
+  cap(
+    t
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/[.。]+$/, ""),
+  ).slice(0, LIMITS.title);
+
+/**
+ * A meaningful title for the opening slide, without AI: the research topic,
+ * else the research question, else the main finding (the AI's headline).
+ * The subtitle adds the research question or the main finding.
+ */
+export function titleText(
+  topic: string | undefined,
+  rq: string | undefined,
+  findingTitles: string[],
+): { title: string; subtitle: string } {
+  const t = topic?.trim();
+  const q = rq?.trim();
+  const [first, second] = findingTitles.map((f) => f.trim()).filter(Boolean);
+  const sub = (x: string | undefined) =>
+    x ? asTitle(x).slice(0, LIMITS.subtitle) : "";
+  if (t) return { title: asTitle(t), subtitle: sub(q || first) };
+  if (q) return { title: asTitle(q), subtitle: sub(first) };
+  if (first) return { title: asTitle(first), subtitle: sub(second) };
+  return { title: "Findings from Our Survey", subtitle: "" };
+}
+
 export interface BuildInput {
   dataset: SurveyDataset;
   advice: AdviceResult;
@@ -192,20 +230,35 @@ export function buildDeck({
   const rq = researchContext.researchQuestion?.trim();
   const hyp = researchContext.hypothesis?.trim();
 
+  const { title, subtitle } = titleText(
+    topic,
+    rq,
+    advice.findings.map((f) => f.title),
+  );
   add({
-    title: topic || "Our Survey Results",
-    bullets: [`A survey of ${dataset.rows.length} respondents`],
+    layout: "title",
+    title,
+    subtitle,
+    presenter: "",
+    date: "",
+    bullets: [],
     narration: "",
     graph: null,
   });
-  if (rq || hyp) {
-    add({
-      title: "Our Research Question",
-      bullets: [...(rq ? [rq] : []), ...(hyp ? [`Hypothesis: ${hyp}`] : [])],
-      narration: "",
-      graph: null,
-    });
-  }
+  // The research question and the survey itself (how many people answered).
+  const questions = dataset.questions.filter(
+    (q) => q.type !== "metadata",
+  ).length;
+  add({
+    title: rq || hyp ? "Our Research Question" : "About Our Survey",
+    bullets: [
+      ...(rq ? [rq] : []),
+      ...(hyp ? [`Hypothesis: ${hyp}`] : []),
+      `Our survey: ${dataset.rows.length} respondents answered ${questions} questions`,
+    ],
+    narration: "",
+    graph: null,
+  });
 
   const chosenIds = new Set(
     advice.comparisons
@@ -342,6 +395,14 @@ export function normalizeDeck(raw: unknown): Deck | null {
           : [],
         narration: clip(s.narration, LIMITS.narration),
         graph: validGraph(s.graph),
+        ...(s.layout === "title"
+          ? {
+              layout: "title" as const,
+              subtitle: clip(s.subtitle, LIMITS.subtitle),
+              presenter: clip(s.presenter, LIMITS.presenter),
+              date: clip(s.date, LIMITS.date),
+            }
+          : {}),
       };
     });
   return {
@@ -386,6 +447,15 @@ export function editSlide(
       ? { narration: patch.narration.slice(0, LIMITS.narration) }
       : {}),
     ...(patch.graph !== undefined ? { graph: patch.graph } : {}),
+    ...(patch.subtitle !== undefined
+      ? { subtitle: patch.subtitle.slice(0, LIMITS.subtitle) }
+      : {}),
+    ...(patch.presenter !== undefined
+      ? { presenter: patch.presenter.slice(0, LIMITS.presenter) }
+      : {}),
+    ...(patch.date !== undefined
+      ? { date: patch.date.slice(0, LIMITS.date) }
+      : {}),
   };
   return touch(
     deck,

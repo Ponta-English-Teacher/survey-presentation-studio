@@ -13,6 +13,7 @@ import {
   removeSlide,
   stepSlide,
   visibleBullets,
+  titleText,
 } from "../../lib/studio/deck";
 import {
   isLevelRequest,
@@ -63,13 +64,19 @@ describe("building the slides (no AI)", () => {
       chosenComparisons: [{ groupHeader: YEAR, targetHeader: TRUST }],
       comparisonDisplays: {},
     });
-    expect(deck.slides[0].title).toBe("AI and English learning");
-    expect(deck.slides[0].bullets).toEqual([
-      `A survey of ${dataset.rows.length} respondents`,
-    ]);
+    expect(deck.slides[0]).toMatchObject({
+      layout: "title",
+      title: "AI and English learning",
+      subtitle: "How do students use AI?",
+      presenter: "",
+      date: "",
+      bullets: [],
+    });
+    // The number of respondents is on the research question slide.
     expect(deck.slides[1].bullets).toEqual([
       "How do students use AI?",
       "Hypothesis: Frequent users trust AI more.",
+      `Our survey: ${dataset.rows.length} respondents answered ${dataset.questions.filter((q) => q.type !== "metadata").length} questions`,
     ]);
     expect(deck.slides.at(-1)!.title).toBe("Conclusion");
     const findingSlides = deck.slides.slice(2, 2 + advice.findings.length);
@@ -208,6 +215,97 @@ describe("bullets for a chosen comparison", () => {
     expect(plain[0].match(/\d+ of \d+/g)).toEqual(
       three[0].match(/\d+ of \d+/g),
     );
+  });
+});
+
+describe("the title slide (no AI)", () => {
+  it("uses the topic, else the research question, else the main finding — never a generic title when there is content", () => {
+    expect(
+      titleText("students' part-time jobs", "How do jobs affect spending?", [
+        "Students with jobs spend more on food",
+      ]),
+    ).toEqual({
+      title: "Students' part-time jobs",
+      subtitle: "How do jobs affect spending?",
+    });
+    expect(
+      titleText("", "Does personal contact relate to impressions of China?", [
+        "Contact goes with more positive impressions",
+      ]),
+    ).toEqual({
+      title: "Does personal contact relate to impressions of China?",
+      subtitle: "Contact goes with more positive impressions",
+    });
+    expect(
+      titleText(undefined, "  ", [
+        "Most students trust AI only partly.",
+        "Frequent users trust it more",
+      ]),
+    ).toEqual({
+      title: "Most students trust AI only partly",
+      subtitle: "Frequent users trust it more",
+    });
+    expect(
+      titleText("Impressions of China", "", [
+        "Contact goes with more positive impressions",
+      ]),
+    ).toEqual({
+      title: "Impressions of China",
+      subtitle: "Contact goes with more positive impressions",
+    });
+    expect(titleText("", "", [])).toEqual({
+      title: "Findings from Our Survey",
+      subtitle: "",
+    });
+  });
+  it("without a research question, the survey slide still gives the number of respondents", async () => {
+    const advice = await practiceAdvice();
+    const deck = buildDeck({
+      dataset,
+      advice,
+      researchContext: {
+        ...CTX,
+        topic: "",
+        researchQuestion: "",
+        hypothesis: "",
+      },
+      narrations: {},
+      chosenComparisons: [],
+      comparisonDisplays: {},
+    });
+    expect(deck.slides[0].title).toBe(
+      advice.findings[0].title.replace(/[.]+$/, ""),
+    );
+    expect(deck.slides[1].title).toBe("About Our Survey");
+    expect(deck.slides[1].bullets[0]).toMatch(
+      /^Our survey: \d+ respondents answered \d+ questions$/,
+    );
+  });
+  it("keeps edited title-slide fields when saved and reopened", () => {
+    const d = normalizeDeck({
+      slides: [
+        {
+          layout: "title",
+          title: "T",
+          subtitle: "S",
+          presenter: "Group 3",
+          date: "9 Dec",
+        },
+        { title: "x", subtitle: "ignored" },
+      ],
+    })!;
+    expect(d.slides[0]).toMatchObject({
+      layout: "title",
+      subtitle: "S",
+      presenter: "Group 3",
+      date: "9 Dec",
+    });
+    expect(d.slides[1].layout).toBeUndefined();
+    expect(d.slides[1].subtitle).toBeUndefined();
+    expect(
+      editSlide(d, 0, { subtitle: "New", presenter: "Me", date: "Today" })
+        .slides[0],
+    ).toMatchObject({ subtitle: "New", presenter: "Me", date: "Today" });
   });
 });
 

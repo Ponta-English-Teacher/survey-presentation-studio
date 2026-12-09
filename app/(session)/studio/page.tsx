@@ -445,46 +445,91 @@ function SlideEditor({
           onChange={(e) => edit({ title: e.target.value })}
         />
       </label>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-gray-600">
-          Bullet points (one per line)
-        </span>
-        <textarea
-          className={inputClass}
-          rows={4}
-          value={bulletsToText(slide.bullets)}
-          onChange={(e) => edit({ bullets: textToBullets(e.target.value) })}
-        />
-      </label>
-      <div className="space-y-2">
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-gray-600">Graph</span>
-          <select
-            className={inputClass}
-            value={graphKey(g)}
-            onChange={(e) =>
-              edit({
-                graph:
-                  options.find((o) => o.key === e.target.value)?.graph ?? null,
-              })
-            }
-          >
-            <option value="">No graph</option>
-            {options.map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {choosable && cmp && (
-          <DisplayControls
-            value={comparisonDisplays[dKey] ?? DEFAULT_DISPLAY}
-            combinable={canCombine(cmp)}
-            onChange={(d) => setComparisonDisplay(dKey, d)}
-          />
-        )}
-      </div>
+      {slide.layout === "title" ? (
+        <>
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-gray-600">
+              Subtitle (optional)
+            </span>
+            <input
+              className={inputClass}
+              value={slide.subtitle ?? ""}
+              maxLength={LIMITS.subtitle}
+              onChange={(e) => edit({ subtitle: e.target.value })}
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">
+                Presenter name(s) (optional)
+              </span>
+              <input
+                className={inputClass}
+                value={slide.presenter ?? ""}
+                maxLength={LIMITS.presenter}
+                placeholder="e.g. Group 3: Aiko Sato, Ken Tanaka"
+                onChange={(e) => edit({ presenter: e.target.value })}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">
+                Date (optional)
+              </span>
+              <input
+                className={inputClass}
+                value={slide.date ?? ""}
+                maxLength={LIMITS.date}
+                placeholder="e.g. 9 December 2026"
+                onChange={(e) => edit({ date: e.target.value })}
+              />
+            </label>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-gray-600">
+              Bullet points (one per line)
+            </span>
+            <textarea
+              className={inputClass}
+              rows={4}
+              value={bulletsToText(slide.bullets)}
+              onChange={(e) => edit({ bullets: textToBullets(e.target.value) })}
+            />
+          </label>
+          <div className="space-y-2">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-gray-600">Graph</span>
+              <select
+                className={inputClass}
+                value={graphKey(g)}
+                onChange={(e) =>
+                  edit({
+                    graph:
+                      options.find((o) => o.key === e.target.value)?.graph ??
+                      null,
+                  })
+                }
+              >
+                <option value="">No graph</option>
+                {options.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {choosable && cmp && (
+              <DisplayControls
+                value={comparisonDisplays[dKey] ?? DEFAULT_DISPLAY}
+                combinable={canCombine(cmp)}
+                onChange={(d) => setComparisonDisplay(dKey, d)}
+              />
+            )}
+          </div>
+        </>
+      )}
       <label className="block space-y-1">
         <span className="text-xs font-medium text-gray-600">
           Narration (what you will say)
