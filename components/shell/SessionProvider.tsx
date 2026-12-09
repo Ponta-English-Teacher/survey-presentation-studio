@@ -18,6 +18,7 @@ import { discoverFindings } from "@/lib/findings";
 import type { CoachRec } from "@/lib/coach";
 import type { AdviceResult } from "@/lib/advice/types";
 import type { NarrationWork } from "@/lib/advice/narration";
+import { MAX_CHOSEN, sameChosen, type ChosenComparison } from "@/lib/advice/comparisons";
 import type { ProjectState } from "@/lib/project";
 import type { ResearchContext } from "@/lib/research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "@/lib/research-context";
@@ -61,6 +62,10 @@ export interface SessionContextValue {
   advice: AdviceResult | null;
   /** The student's narration work for each finding of the current advice (by finding number). */
   narrations: Record<string, NarrationWork>;
+  /** Comparisons the students chose in the Data Explorer for the AI advice. */
+  chosenComparisons: ChosenComparison[];
+  /** Comparisons the students saved in the Data Explorer (kept even if not used for the AI). */
+  savedComparisons: ChosenComparison[];
 
   // Legacy coach state — still read by the old Builder/Review/Notes until Phase 4
   coachRec: CoachRec | null;
@@ -92,6 +97,11 @@ export interface SessionContextValue {
   /** New advice replaces the old one and its narration work. */
   setAdvice: (advice: AdviceResult | null) => void;
   setNarration: (key: string, work: NarrationWork) => void;
+  /** Adds or removes a comparison for the AI advice (at most MAX_CHOSEN). */
+  toggleChosenComparison: (c: ChosenComparison) => void;
+  saveComparison: (c: ChosenComparison) => void;
+  /** Removes a saved comparison (and from the AI advice). */
+  removeComparison: (c: ChosenComparison) => void;
   /** Restores a saved project (no AI request). */
   loadProject: (p: ProjectState) => void;
   toggleSelected: (id: string) => void;
@@ -134,6 +144,8 @@ export default function SessionProvider({
   const [findingList, setFindingList] = useState<SelectedFinding[]>([]);
   const [advice, setAdviceState] = useState<AdviceResult | null>(null);
   const [narrations, setNarrations] = useState<Record<string, NarrationWork>>({});
+  const [chosenComparisons, setChosenComparisons] = useState<ChosenComparison[]>([]);
+  const [savedComparisons, setSavedComparisons] = useState<ChosenComparison[]>([]);
 
   // Rehydrate from localStorage on first mount
   useEffect(() => {
@@ -154,6 +166,8 @@ export default function SessionProvider({
     if (stored.selectedFindings?.length) setFindingList(stored.selectedFindings);
     if (stored.advice) setAdviceState(stored.advice);
     if (stored.narrations) setNarrations(stored.narrations);
+    if (stored.chosenComparisons) setChosenComparisons(stored.chosenComparisons);
+    if (stored.savedComparisons) setSavedComparisons(stored.savedComparisons);
   }, []);
 
   // Analysis engine: every column becomes a question; manual corrections applied.
@@ -191,8 +205,10 @@ export default function SessionProvider({
       selectedFindings,
       advice,
       narrations,
+      chosenComparisons,
+      savedComparisons,
     });
-  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice, narrations]);
+  }, [base, fileName, causeColumns, resultColumns, selectedIds, recommendedOrder, coachRec, researchContext, blueprint, review, speakerNotes, overrides, selectedFindings, advice, narrations, chosenComparisons, savedComparisons]);
 
   // Derived values
   const allPivots = useMemo<PivotTable[]>(() => {
@@ -222,6 +238,8 @@ export default function SessionProvider({
     setFindingList([]);
     setAdviceState(null);
     setNarrations({});
+    setChosenComparisons([]);
+    setSavedComparisons([]);
   }, []);
 
   const setOverride = useCallback((header: string, override: QuestionOverride | null) => {
@@ -270,6 +288,21 @@ export default function SessionProvider({
     setNarrations((prev) => ({ ...prev, [key]: work }));
   }, []);
 
+  const toggleChosenComparison = useCallback((c: ChosenComparison) => {
+    setChosenComparisons((prev) =>
+      prev.some((x) => sameChosen(x, c)) ? prev.filter((x) => !sameChosen(x, c)) : prev.length >= MAX_CHOSEN ? prev : [...prev, c]
+    );
+  }, []);
+
+  const saveComparison = useCallback((c: ChosenComparison) => {
+    setSavedComparisons((prev) => (prev.some((x) => sameChosen(x, c)) ? prev : [...prev, c]));
+  }, []);
+
+  const removeComparison = useCallback((c: ChosenComparison) => {
+    setSavedComparisons((prev) => prev.filter((x) => !sameChosen(x, c)));
+    setChosenComparisons((prev) => prev.filter((x) => !sameChosen(x, c)));
+  }, []);
+
   const loadProject = useCallback((p: ProjectState) => {
     setBaseState(p.base);
     setFileName(p.fileName);
@@ -277,6 +310,8 @@ export default function SessionProvider({
     setResearchContextState(p.researchContext);
     setAdviceState(p.advice);
     setNarrations(p.narrations);
+    setChosenComparisons(p.chosenComparisons);
+    setSavedComparisons(p.savedComparisons);
     setCauseColumnsState([]);
     setResultColumnsState([]);
     setSelectedIds(new Set());
@@ -367,6 +402,8 @@ export default function SessionProvider({
     setFindingList([]);
     setAdviceState(null);
     setNarrations({});
+    setChosenComparisons([]);
+    setSavedComparisons([]);
     clearStoredSession();
   }, []);
 
@@ -381,6 +418,8 @@ export default function SessionProvider({
     selectedFindings,
     advice,
     narrations,
+    chosenComparisons,
+    savedComparisons,
     allPivots,
     findings,
     selectedIds,
@@ -400,6 +439,9 @@ export default function SessionProvider({
     setFindingOrder,
     setAdvice,
     setNarration,
+    toggleChosenComparison,
+    saveComparison,
+    removeComparison,
     loadProject,
     toggleSelected,
     setCoachRec,

@@ -7,7 +7,7 @@ import { num, pct } from "../explorer/findings";
 import { coachContext, hashString, scaleHalves, summarizeQuestion } from "../presentation-coach/evidence";
 import type { ComparisonSummary, GroupSummary, OptionSummary } from "../presentation-coach/types";
 import type { ResearchContext } from "../research-context";
-import { candidateComparisons } from "./comparisons";
+import { answerGroups, candidateComparisons, computeComparison, interestScore, MAX_CHOSEN, type ChosenComparison } from "./comparisons";
 import type { AdviceComparison, AdviceRequest } from "./types";
 
 /** Written answers sent per question (all of them for a class survey). */
@@ -69,7 +69,12 @@ export function comparisonLines(c: GroupComparison): string[] {
   return lines;
 }
 
-export function buildAdviceRequest(dataset: SurveyDataset, profile: SurveyProfile, researchContext: ResearchContext): AdviceRequest {
+export function buildAdviceRequest(
+  dataset: SurveyDataset,
+  profile: SurveyProfile,
+  researchContext: ResearchContext,
+  chosen: ChosenComparison[] = []
+): AdviceRequest {
   const questions = profile.questions
     .filter((a) => a.question.type !== "metadata")
     .map((a) => {
@@ -79,16 +84,34 @@ export function buildAdviceRequest(dataset: SurveyDataset, profile: SurveyProfil
       }
       return q;
     });
-  const comparisons: AdviceComparison[] = candidateComparisons(dataset).map((c) => ({
-    id: c.spec.id,
+  // Comparisons the students chose come first (groups exactly as in the Data Explorer), then the automatic ones.
+  const pair = (g: string, t: string) => [g, t].sort().join("\u0000");
+  const picked = chosen.slice(0, MAX_CHOSEN).flatMap((c) => {
+    const target = dataset.questions.find((q) => q.header === c.targetHeader);
+    const groups = answerGroups(dataset, c.groupHeader);
+    if (!target || target.type === "metadata" || target.type === "open_ended" || !groups || c.groupHeader === c.targetHeader) return [];
+    const spec = { groupHeader: c.groupHeader, targetHeader: c.targetHeader, groups };
+    const comparison = computeComparison(dataset, spec);
+    return comparison ? [{ spec, comparison, score: interestScore(comparison), chosen: true }] : [];
+  });
+  const taken = new Set(picked.map((c) => pair(c.spec.groupHeader, c.spec.targetHeader)));
+  const automatic = candidateComparisons(dataset)
+    .filter((c) => !taken.has(pair(c.spec.groupHeader, c.spec.targetHeader)))
+    .map((c) => ({ ...c, chosen: false }));
+  const comparisons: AdviceComparison[] = [...picked, ...automatic].map((c, i) => ({
+    id: `C${i + 1}`,
     groupHeader: c.spec.groupHeader,
     targetHeader: c.spec.targetHeader,
     groups: c.spec.groups,
     score: c.score,
     summary: comparisonSummary(c.comparison),
     lines: comparisonLines(c.comparison),
+    ...(c.chosen ? { chosen: true } : {}),
   }));
   const context = coachContext(researchContext);
-  const fingerprint = hashString(JSON.stringify({ context, q: questions.map((q) => [q.header, q.facts]), c: comparisons.map((c) => c.lines) }));
+  const chosenIds = comparisons.filter((c) => c.chosen).map((c) => c.id);
+  const fingerprint = hashString(
+    JSON.stringify({ context, q: questions.map((q) => [q.header, q.facts]), c: comparisons.map((c) => c.lines), ...(chosenIds.length ? { chosen: chosenIds } : {}) })
+  );
   return { context, respondents: profile.respondents, questions, comparisons, fingerprint };
 }

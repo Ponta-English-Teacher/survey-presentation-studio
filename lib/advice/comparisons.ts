@@ -33,6 +33,25 @@ export interface Candidate {
   score: number;
 }
 
+/** A comparison the students chose themselves in the Data Explorer ("Include this comparison in the AI advice"). */
+export interface ChosenComparison {
+  groupHeader: string;
+  targetHeader: string;
+}
+
+/** At most this many chosen comparisons are sent to the AI. */
+export const MAX_CHOSEN = 5;
+
+export const sameChosen = (a: ChosenComparison, b: ChosenComparison) => a.groupHeader === b.groupHeader && a.targetHeader === b.targetHeader;
+
+/** Groups exactly as in the Data Explorer: every answer given is its own group. */
+export function answerGroups(dataset: SurveyDataset, header: string): GroupSpec[] | null {
+  const q = dataset.questions.find((x) => x.header === header);
+  if (!q || (q.type !== "single_choice" && q.type !== "ordinal")) return null;
+  const present = usedLabels(describeQuestion(dataset, q)).filter((l) => l.count > 0);
+  return present.length >= 2 ? present.map((l) => ({ label: l.label, members: [l.label] })) : null;
+}
+
 /** Groups smaller than this are not used to judge how interesting a comparison is (they are still shown). */
 const MIN_GROUP = 5;
 /** How many comparisons are calculated and offered to the AI. */

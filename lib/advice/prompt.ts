@@ -16,6 +16,7 @@ Organise the advice around these findings, not in questionnaire order. Start wit
 
 COMPARISONS
 The app has already calculated comparisons C1, C2, … with exact numbers. Use those that are meaningful for the research question and reveal a clear pattern (a difference OR a notable similarity). Ignore comparisons that are irrelevant to the research question (for example, do not discuss year groups or gender just because the data exists). When groups are small, you may still describe them, but say "in our survey" and keep the claim modest.
+Comparisons marked "CHOSEN BY THE STUDENTS" were picked by the students themselves because they want to present them: include a finding about each one (it may be part of another finding), whatever the research question. Describe its clearest difference or similarity with exact numbers, using the combined upper-end/lower-end lines where they make the pattern clearer. If the groups hardly differ, say so plainly; that is a finding too.
 
 EACH FINDING
 - title: a short headline that states the main point in plain English (not a question name).
@@ -119,7 +120,7 @@ export function buildAdvicePrompt(req: AdviceRequest): string {
 
   out.push("=== COMPARISONS CALCULATED BY THE APP (counts/answered and % within each group) ===");
   for (const cmp of req.comparisons) {
-    out.push(`[${cmp.id}] "${cmp.targetHeader}" — compared by "${cmp.groupHeader}"`);
+    out.push(`[${cmp.id}] "${cmp.targetHeader}" — compared by "${cmp.groupHeader}"${cmp.chosen ? " — CHOSEN BY THE STUDENTS" : ""}`);
     for (const l of cmp.lines) out.push(`  ${l}`);
     out.push("");
   }

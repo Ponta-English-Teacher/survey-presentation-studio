@@ -7,6 +7,7 @@ import type { BaseAnalysis } from "./csv";
 import type { OverrideMap } from "./engine/types";
 import type { AdviceResult } from "./advice/types";
 import type { NarrationWork } from "./advice/narration";
+import { MAX_CHOSEN, type ChosenComparison } from "./advice/comparisons";
 import type { ResearchContext } from "./research-context";
 import { DEFAULT_RESEARCH_CONTEXT } from "./research-context";
 
@@ -27,6 +28,10 @@ export interface ProjectFile {
   advice: AdviceResult | null;
   /** The student's comments, AI feedback and edited narration, by finding number. */
   narrations: Record<string, NarrationWork>;
+  /** Comparisons the students chose in the Data Explorer for the AI advice. */
+  chosenComparisons: ChosenComparison[];
+  /** Comparisons the students saved (whether or not they are used for the AI). */
+  savedComparisons: ChosenComparison[];
 }
 
 export interface ProjectState {
@@ -36,6 +41,8 @@ export interface ProjectState {
   researchContext: ResearchContext;
   advice: AdviceResult | null;
   narrations: Record<string, NarrationWork>;
+  chosenComparisons: ChosenComparison[];
+  savedComparisons: ChosenComparison[];
 }
 
 export function exportProject(state: ProjectState, now = new Date()): string {
@@ -67,6 +74,14 @@ function validNarrations(x: unknown): Record<string, NarrationWork> {
   return out;
 }
 
+function validChosen(x: unknown, max = MAX_CHOSEN): ChosenComparison[] {
+  if (!Array.isArray(x)) return [];
+  return x
+    .filter((c): c is ChosenComparison => isObject(c) && typeof c.groupHeader === "string" && typeof c.targetHeader === "string")
+    .slice(0, max)
+    .map((c) => ({ groupHeader: c.groupHeader, targetHeader: c.targetHeader }));
+}
+
 /** Reads a saved project, or throws an Error with a message for the student. */
 export function importProject(text: string): ProjectState {
   let data: unknown;
@@ -87,5 +102,7 @@ export function importProject(text: string): ProjectState {
     researchContext: isObject(data.researchContext) ? { ...DEFAULT_RESEARCH_CONTEXT, ...(data.researchContext as Partial<ResearchContext>) } : DEFAULT_RESEARCH_CONTEXT,
     advice,
     narrations: advice ? validNarrations(data.narrations) : {},
+    chosenComparisons: validChosen(data.chosenComparisons),
+    savedComparisons: validChosen(data.savedComparisons, 200),
   };
 }

@@ -20,12 +20,24 @@ const state = {
       narration: "AI draft, edited by me.",
     },
   },
+  chosenComparisons: [{ groupHeader: "Would you recommend AI for English learning?", targetHeader: "How much do you trust AI-generated English? (1–5)" }],
+  savedComparisons: [
+    { groupHeader: "Would you recommend AI for English learning?", targetHeader: "How much do you trust AI-generated English? (1–5)" },
+    { groupHeader: "Year of study", targetHeader: "How often do you check AI-generated answers?" },
+  ],
 };
 
 describe("saving and opening a project", () => {
   it("restores the data, settings, advice, comments, feedback and edited narration exactly", () => {
     const back = importProject(exportProject(state));
     expect(back).toEqual(state);
+  });
+
+  it("opens older project files that have no chosen comparisons", () => {
+    const { chosenComparisons: _a, savedComparisons: _b, ...old } = JSON.parse(exportProject(state));
+    const back = importProject(JSON.stringify(old));
+    expect(back.chosenComparisons).toEqual([]);
+    expect(back.savedComparisons).toEqual([]);
   });
 
   it("gives a readable file name", () => {

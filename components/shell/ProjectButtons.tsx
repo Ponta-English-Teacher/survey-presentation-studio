@@ -7,14 +7,14 @@ import { exportProject, importProject, projectFileName } from "@/lib/project";
 
 /** Save the whole project as a JSON file, or open a saved one (no AI request). */
 export default function ProjectButtons({ openOnly = false }: { openOnly?: boolean }) {
-  const { base, fileName, overrides, researchContext, advice, narrations, loadProject } = useSession();
+  const { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons, loadProject } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
 
   function save() {
     if (!base) return;
-    const state = { base, fileName, overrides, researchContext, advice, narrations };
+    const state = { base, fileName, overrides, researchContext, advice, narrations, chosenComparisons, savedComparisons };
     const blob = new Blob([exportProject(state)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

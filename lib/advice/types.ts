@@ -19,6 +19,8 @@ export interface AdviceComparison {
   summary: ComparisonSummary;
   /** Exact results as text lines (counts, percentages, averages per group). */
   lines: string[];
+  /** The students chose this comparison themselves in the Data Explorer. */
+  chosen?: boolean;
 }
 
 export interface AdviceRequest {

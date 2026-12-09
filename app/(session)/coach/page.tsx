@@ -96,7 +96,7 @@ function EnglishHelp() {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdvicePage() {
-  const { dataset, profile, researchContext, advice, setAdvice } = useSession();
+  const { dataset, profile, researchContext, advice, setAdvice, chosenComparisons } = useSession();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needAccess, setNeedAccess] = useState(false);
@@ -106,9 +106,9 @@ export default function AdvicePage() {
   const request = useMemo(
     () =>
       dataset && profile
-        ? buildAdviceRequest(dataset, profile, researchContext)
+        ? buildAdviceRequest(dataset, profile, researchContext, chosenComparisons)
         : null,
-    [dataset, profile, researchContext],
+    [dataset, profile, researchContext, chosenComparisons],
   );
   const gamma = useMemo(
     () =>
@@ -216,7 +216,7 @@ export default function AdvicePage() {
                 ? "Reading your whole survey…"
                 : advice
                   ? stale
-                    ? "Your data or question has changed"
+                    ? "Your data, question or chosen comparisons have changed"
                     : "Your advice is ready"
                   : "Get advice about your survey"}
             </p>
