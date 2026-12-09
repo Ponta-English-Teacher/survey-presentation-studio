@@ -25,6 +25,7 @@ import {
 } from "../advice/comparisons";
 import type { AdviceResult } from "../advice/types";
 import type { NarrationWork } from "../advice/narration";
+import { buildConclusion, type Conclusion } from "./conclusion";
 
 export const SCHEMA = 1;
 export const LEVELS = {
@@ -312,16 +313,17 @@ export function buildDeck({
     });
   }
 
-  const verdict = advice.hypothesis.verdict;
+  // Conclusion: answers the research question from the checked findings and chosen comparisons (no AI).
+  const conclusion = buildConclusion({
+    dataset,
+    advice,
+    researchContext,
+    chosenComparisons,
+  });
   add({
     title: "Conclusion",
-    bullets:
-      hyp && verdict !== "no hypothesis"
-        ? [`Our hypothesis was ${verdict}.`]
-        : [],
-    narration: [advice.overview, advice.hypothesis.explanation]
-      .filter((t) => t?.trim())
-      .join(" "),
+    bullets: conclusion.bullets,
+    narration: conclusion.narration,
     graph: null,
   });
 
@@ -380,6 +382,42 @@ export function upgradeTitleSlide(
       ),
     };
   }
+  return { ...deck, slides };
+}
+
+/**
+ * Decks built before the conclusion update end with a "Conclusion" slide that
+ * only has the hypothesis verdict (or nothing) and the AI overview as
+ * narration. If the students have not changed it, it is replaced with the
+ * full conclusion. Edited conclusions are never touched.
+ */
+export function upgradeConclusion(
+  deck: Deck,
+  advice: AdviceResult,
+  conclusion: Conclusion,
+): Deck {
+  const i = deck.slides.length - 1;
+  const last = deck.slides[i];
+  if (!last || last.title.trim() !== "Conclusion" || last.graph) return deck;
+  const oldNarration = [advice.overview, advice.hypothesis.explanation]
+    .filter((t) => t?.trim())
+    .join(" ");
+  const oldBullets =
+    last.bullets.length === 0 ||
+    (last.bullets.length === 1 &&
+      /^Our hypothesis was [a-z ]+\.$/.test(last.bullets[0]));
+  if (!oldBullets || last.narration.trim() !== oldNarration.trim()) return deck;
+  if (
+    last.bullets.join("\n") === conclusion.bullets.join("\n") &&
+    last.narration === conclusion.narration
+  )
+    return deck;
+  const slides = [...deck.slides];
+  slides[i] = {
+    ...last,
+    bullets: conclusion.bullets,
+    narration: conclusion.narration,
+  };
   return { ...deck, slides };
 }
 

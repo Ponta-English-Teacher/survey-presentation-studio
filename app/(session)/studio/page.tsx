@@ -27,6 +27,7 @@ import {
   stepSlide,
   textToBullets,
   titleText,
+  upgradeConclusion,
   upgradeTitleSlide,
   validLevel,
   type Deck,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/studio/deck";
 import type { LevelResult } from "@/lib/studio/level";
 import { deckGammaPrompt, type DeckPrompt } from "@/lib/studio/gamma";
+import { buildConclusion } from "@/lib/studio/conclusion";
 import { CopyButton } from "@/components/advice/AdviceView";
 
 const inputClass =
@@ -85,8 +87,27 @@ export default function StudioPage() {
         advice.findings.map((f) => f.title),
       ),
     );
-    if (up !== deck) setPresentation(up);
-  }, [deck, advice, s.researchContext, setPresentation]);
+    const done = dataset
+      ? upgradeConclusion(
+          up,
+          advice,
+          buildConclusion({
+            dataset,
+            advice,
+            researchContext: s.researchContext,
+            chosenComparisons: s.chosenComparisons,
+          }),
+        )
+      : up;
+    if (done !== deck) setPresentation(done);
+  }, [
+    deck,
+    advice,
+    dataset,
+    s.researchContext,
+    s.chosenComparisons,
+    setPresentation,
+  ]);
 
   if (!dataset) {
     return (

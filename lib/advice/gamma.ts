@@ -13,6 +13,8 @@ import {
 import type { ResearchContext } from "../research-context";
 import { computeComparison } from "./comparisons";
 import { titleText } from "../studio/deck";
+import { buildConclusion } from "../studio/conclusion";
+import type { ChosenComparison } from "./comparisons";
 import type { AdviceResult } from "./types";
 
 function rows(t: Table): string[] {
@@ -49,6 +51,7 @@ export function gammaPrompt(
   dataset: SurveyDataset,
   advice: AdviceResult,
   ctx: ResearchContext,
+  chosen: ChosenComparison[] = [],
 ): string {
   const bar = "═".repeat(56);
   const slides: string[][] = [];
@@ -93,9 +96,15 @@ export function gammaPrompt(
     }
     slides.push(s);
   }
+  // Conclusion from the checked findings and the chosen comparisons (no AI).
   slides.push([
     "Title: Conclusion",
-    "On-slide text: (the presenters will add their own conclusion)",
+    ...buildConclusion({
+      dataset,
+      advice,
+      researchContext: ctx,
+      chosenComparisons: chosen,
+    }).bullets.map((b) => `On-slide text: ${b}`),
   ]);
 
   return [

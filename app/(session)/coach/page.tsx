@@ -124,8 +124,10 @@ export default function AdvicePage() {
   );
   const gamma = useMemo(
     () =>
-      dataset && advice ? gammaPrompt(dataset, advice, researchContext) : "",
-    [dataset, advice, researchContext],
+      dataset && advice
+        ? gammaPrompt(dataset, advice, researchContext, chosenComparisons)
+        : "",
+    [dataset, advice, researchContext, chosenComparisons],
   );
 
   if (!dataset || !profile || !request) {
