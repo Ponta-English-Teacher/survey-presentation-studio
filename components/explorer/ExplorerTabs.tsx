@@ -391,7 +391,7 @@ function ChooseForAdvice({
   );
 }
 
-function DisplayControls({
+export function DisplayControls({
   value,
   combinable,
   onChange,

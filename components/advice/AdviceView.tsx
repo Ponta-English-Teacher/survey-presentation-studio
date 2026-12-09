@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import type { SurveyDataset } from "@/lib/engine";
 import { describeQuestion } from "@/lib/engine";
 import { analysisTable, comparisonTable } from "@/lib/explorer/exportData";
-import { computeComparison } from "@/lib/advice/comparisons";
+import { computeComparison, pairKey } from "@/lib/advice/comparisons";
 import type { AdviceFinding, AdviceResult } from "@/lib/advice/types";
 import ExportableChart from "@/components/explorer/ExportableChart";
 import QuestionResult, { BasisLine } from "@/components/explorer/QuestionResult";
-import ComparisonView from "@/components/explorer/ComparisonView";
+import ComparisonView, { canCombine, DEFAULT_DISPLAY } from "@/components/explorer/ComparisonView";
+import { DisplayControls } from "@/components/explorer/ExplorerTabs";
+import { useSession } from "@/components/shell/SessionProvider";
 import NarrationPanel from "./NarrationPanel";
 
 export function CopyButton({ text, label = "Copy", className = "" }: { text: string; label?: string; className?: string }) {
@@ -35,6 +37,7 @@ export function CopyButton({ text, label = "Copy", className = "" }: { text: str
 // ── Graphs (the existing charts, with Copy image / Save PNG / Copy data) ─────
 
 function Graph({ dataset, advice, id }: { dataset: SurveyDataset; advice: AdviceResult; id: string }) {
+  const { comparisonDisplays, setComparisonDisplay } = useSession();
   const content = useMemo(() => {
     if (/^C\d+$/.test(id)) {
       const spec = advice.comparisons.find((c) => c.id === id);
@@ -49,11 +52,18 @@ function Graph({ dataset, advice, id }: { dataset: SurveyDataset; advice: Advice
   if (!content) return null;
   if (content.kind === "cmp") {
     const title = `${content.c.target.header} — by ${content.c.group.header}`;
+    // Same graph settings as in the Data Explorer (display only; no AI request).
+    const choosable = content.c.target.type === "single_choice" || content.c.target.type === "ordinal";
+    const key = pairKey({ groupHeader: content.c.group.header, targetHeader: content.c.target.header });
+    const display = (choosable && comparisonDisplays[key]) || DEFAULT_DISPLAY;
     return (
-      <ExportableChart title={title} subtitle={<>{content.c.respondents} respondents in total</>} table={comparisonTable(content.c, content.small)}>
-        <p className="text-xs font-semibold text-gray-600 mb-2">{title}</p>
-        <ComparisonView comparison={content.c} smallGroups={content.small} />
-      </ExportableChart>
+      <div className="space-y-2">
+        {choosable && <DisplayControls value={display} combinable={canCombine(content.c)} onChange={(d) => setComparisonDisplay(key, d)} />}
+        <ExportableChart title={title} subtitle={<>{content.c.respondents} respondents in total</>} table={comparisonTable(content.c, content.small)}>
+          <p className="text-xs font-semibold text-gray-600 mb-2">{title}</p>
+          <ComparisonView comparison={content.c} smallGroups={content.small} display={display} />
+        </ExportableChart>
+      </div>
     );
   }
   if (content.a.stats.kind === "open_ended") return null; // written answers are quoted in the finding instead
