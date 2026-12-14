@@ -16,6 +16,8 @@ export interface LevelSlide {
   title: string;
   bullets: string[];
   narration: string;
+  /** Group names in this slide's graph, to check numbers stay with their group. */
+  groups?: string[];
 }
 
 export interface LevelRequest {
@@ -55,7 +57,11 @@ export function isLevelRequest(body: unknown): body is LevelRequest {
         s.bullets.length <= LIMITS.bullets &&
         s.bullets.every(
           (x) => typeof x === "string" && x.length <= LIMITS.bullet,
-        ),
+        ) &&
+        (s.groups === undefined ||
+          (Array.isArray(s.groups) &&
+            s.groups.length <= 50 &&
+            s.groups.every((x) => typeof x === "string" && x.length <= 500))),
     )
   );
 }
@@ -123,6 +129,35 @@ export function numbersIn(text: string): string[] {
   );
 }
 
+/**
+ * True when percentages (or group names) come in a different order: with the
+ * same numbers present, that is how two groups' results get exchanged.
+ */
+export function movedNumbers(
+  original: string,
+  next: string,
+  groups: string[] = [],
+): boolean {
+  const percents = (t: string) => (t.match(/\d+(?:\.\d+)?(?=%)/g) ?? []).map(Number);
+  if (percents(original).join() !== percents(next).join()) return true;
+  const names = [...groups]
+    .filter((g) => /\p{L}/u.test(g))
+    .sort((a, b) => b.length - a.length)
+    .map((g) => g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!names.length) return false;
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])|\\d+(?:\\.\\d+)?%`,
+    "gu",
+  );
+  const before = original.match(re) ?? [];
+  const after = next.match(re) ?? [];
+  // Judged only when every name is still mentioned as often (otherwise it was reworded).
+  return (
+    [...before].sort().join() === [...after].sort().join() &&
+    before.join() !== after.join()
+  );
+}
+
 function sentences(text: string): string[] {
   return text
     .split(/(?<=[.!?]["”’)]?)\s+/)
@@ -162,6 +197,8 @@ export function narrationProblem(
   const lost = [...had].filter((n) => !now.has(n));
   if (lost.length)
     return `It left out numbers from your narration (${lost.join(", ")}).`;
+  if (movedNumbers(original.narration, next, original.groups))
+    return "It moved percentages or group names, which could exchange results between groups.";
   if (unclearStarts(next) > unclearStarts(original.narration))
     return 'It used unclear words such as "this" or "they" instead of saying who or what is meant.';
   const addedTone = sentences(next).filter(isDiscouraged);

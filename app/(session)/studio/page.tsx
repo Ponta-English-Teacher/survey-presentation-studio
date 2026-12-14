@@ -39,6 +39,21 @@ import { deckGammaPrompt, type DeckPrompt } from "@/lib/studio/gamma";
 import { buildConclusion, conclusionV1 } from "@/lib/studio/conclusion";
 import ResearchFitWarning from "@/components/ResearchFitWarning";
 import { CopyButton } from "@/components/advice/AdviceView";
+import { LanguagePanel } from "@/components/studio/LanguagePanel";
+import { NarrationText } from "@/components/studio/NarrationText";
+import {
+  applyEnglishLevel,
+  cachedEnglish,
+  carryLang,
+  editJaNarration,
+  editJaText,
+  jaNarration,
+  jaText,
+  langOf,
+  slideStrings,
+} from "@/lib/studio/language";
+import { graphLabels } from "@/lib/studio/graphLabels";
+import { missingJapanese, usesPlaceholders } from "@/lib/studio/pending";
 
 const inputClass =
   "w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300";
@@ -53,17 +68,24 @@ export default function StudioPage() {
   const [presenting, setPresenting] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
 
+  // The newest deck, for answers that arrive after the student kept editing.
+  const latest = useRef(deck);
+  latest.current = deck;
+
   const build = useCallback(() => {
     if (!dataset || !advice) return;
     setPresentation(
-      buildDeck({
-        dataset,
-        advice,
-        researchContext: s.researchContext,
-        narrations: s.narrations,
-        chosenComparisons: s.chosenComparisons,
-        comparisonDisplays: s.comparisonDisplays,
-      }),
+      carryLang(
+        latest.current,
+        buildDeck({
+          dataset,
+          advice,
+          researchContext: s.researchContext,
+          narrations: s.narrations,
+          chosenComparisons: s.chosenComparisons,
+          comparisonDisplays: s.comparisonDisplays,
+        }),
+      ),
     );
     setIndex(0);
     setConfirmRebuild(false);
@@ -310,6 +332,12 @@ export default function StudioPage() {
 
           {/* Current slide */}
           <section className="space-y-4 min-w-0">
+            <LanguagePanel
+              dataset={dataset}
+              deck={deck}
+              latest={latest}
+              onChange={update}
+            />
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -337,6 +365,7 @@ export default function StudioPage() {
                 index={i}
                 count={deck.slides.length}
                 dataset={dataset}
+                lang={langOf(deck)}
               />
             </div>
             {showNarration && (
@@ -344,11 +373,9 @@ export default function StudioPage() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 mb-1">
                   Narration
                 </p>
-                <p className="text-[15px] text-gray-800 leading-relaxed whitespace-pre-wrap">
-                  {slide.narration.trim() || (
-                    <span className="text-gray-400">(No narration yet)</span>
-                  )}
-                </p>
+                <div className="text-[15px] text-gray-800 leading-relaxed">
+                  <NarrationText slide={slide} lang={langOf(deck)} />
+                </div>
               </div>
             )}
 
@@ -358,8 +385,14 @@ export default function StudioPage() {
               index={i}
               onChange={update}
             />
-            <LevelPanel deck={deck} onChange={update} />
-            <GammaPanel deck={deck} />
+            {langOf(deck).narration !== "ja" && (
+              <LevelPanel deck={deck} latest={latest} onChange={update} />
+            )}
+            <GammaPanel
+              // A new language setting clears a prompt made for the old one.
+              key={`${langOf(deck).slide}-${langOf(deck).narration}-${langOf(deck).jaLevel}-${langOf(deck).furigana}`}
+              deck={deck}
+            />
           </section>
         </div>
       </div>
@@ -472,6 +505,8 @@ function SlideEditor({
 
   const edit = (patch: Parameters<typeof editSlide>[2]) =>
     onChange(editSlide(deck, index, patch));
+  const lang = langOf(deck);
+  const ja = jaNarration(lang, slide);
   const g = slide.graph;
   const cmp =
     dataset && g?.kind === "comparison" ? computeComparison(dataset, g) : null;
@@ -579,9 +614,32 @@ function SlideEditor({
           </div>
         </>
       )}
+      {lang.slide !== "en" && slideStrings(slide).length > 0 && (
+        <fieldset className="space-y-2 border-t border-gray-100 pt-3">
+          <legend className="text-xs font-semibold text-gray-600">
+            Japanese on this slide
+          </legend>
+          {slideStrings(slide).map((en, n) => (
+            <label key={n} className="block space-y-1">
+              <span className="text-xs text-gray-500">{en}</span>
+              <input
+                lang="ja"
+                className={inputClass}
+                value={jaText(lang, en) ?? ""}
+                placeholder="(not prepared yet)"
+                onChange={(e) => onChange(editJaText(deck, en, e.target.value))}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label className="block space-y-1">
         <span className="text-xs font-medium text-gray-600">
-          Narration (what you will say)
+          {lang.narration === "en"
+            ? "Narration (what you will say)"
+            : lang.narration === "ja"
+              ? "English narration (the source for the Japanese)"
+              : "English narration"}
         </span>
         <textarea
           className={inputClass}
@@ -591,6 +649,29 @@ function SlideEditor({
           onChange={(e) => edit({ narration: e.target.value })}
         />
       </label>
+      {lang.narration !== "en" && (
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-gray-600">
+            Japanese narration ({lang.jaLevel})
+          </span>
+          <textarea
+            lang="ja"
+            className={inputClass}
+            rows={5}
+            value={ja.entry?.text ?? ""}
+            maxLength={LIMITS.narration * 2}
+            onChange={(e) =>
+              onChange(editJaNarration(deck, slide, e.target.value))
+            }
+          />
+          {ja.state === "outdated" && (
+            <span className="block text-xs text-amber-700">
+              The English has changed since this Japanese was made. Press
+              “Prepare Japanese” to make it again, or edit it here.
+            </span>
+          )}
+        </label>
+      )}
     </div>
   );
 }
@@ -599,11 +680,15 @@ function SlideEditor({
 
 function LevelPanel({
   deck,
+  latest,
   onChange,
 }: {
   deck: Deck;
+  latest: { current: Deck | null };
   onChange: (d: Deck) => void;
 }) {
+  const { dataset } = useSession();
+  const running = useRef(false);
   const [level, setLevel] = useState<Level>(validLevel(deck.level));
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -613,7 +698,19 @@ function LevelPanel({
   const [undo, setUndo] = useState<Deck | null>(null);
   const withNarration = deck.slides.filter((s) => s.narration.trim()).length;
 
+  const cached = cachedEnglish(deck, level);
+
+  function reuse() {
+    if (!cached) return;
+    setUndo(deck);
+    setResult(null);
+    setError(null);
+    onChange(cached);
+  }
+
   async function adjust() {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     setConfirm(false);
@@ -624,6 +721,8 @@ function LevelPanel({
           title: s.title,
           bullets: s.bullets,
           narration: s.narration,
+          groups:
+            dataset && s.graph ? graphLabels(dataset, s.graph).groups : [],
         })),
       };
       const res = await fetch("/api/narration-level", {
@@ -644,16 +743,17 @@ function LevelPanel({
         throw new Error(
           "The answer did not match your slides. Nothing was changed.",
         );
-      setUndo(deck);
-      onChange({
-        ...deck,
-        level: r.level,
-        updatedAt: new Date().toISOString(),
-        slides: deck.slides.map((s, n) => ({
-          ...s,
-          narration: r.narrations[n],
-        })),
-      });
+      const now = latest.current ?? deck;
+      setUndo(now);
+      onChange(
+        applyEnglishLevel(
+          now,
+          deck.slides,
+          r.narrations,
+          r.level,
+          r.kept.map((k) => k.index),
+        ),
+      );
       setResult(r);
     } catch (e) {
       setError(
@@ -662,6 +762,7 @@ function LevelPanel({
           : "The AI could not answer. Please try again.",
       );
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -670,12 +771,13 @@ function LevelPanel({
     <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
       <div>
         <p className="text-sm font-semibold text-gray-800">
-          Narration level (optional)
+          English narration level (optional)
         </p>
         <p className="text-xs text-gray-500">
           Rewrites the narration of all slides at one English level. Numbers and
           ideas stay the same; a slide whose new narration changes a number or
-          adds a cause is kept as it is. This uses one AI request.
+          adds a cause is kept as it is. A new level uses one AI request; a level
+          you already made is reused.
           {deck.level && <> Current level: {LEVELS[deck.level]}.</>}
         </p>
       </div>
@@ -684,7 +786,7 @@ function LevelPanel({
           className={`${inputClass} w-auto`}
           value={level}
           onChange={(e) => setLevel(validLevel(e.target.value))}
-          aria-label="Narration level"
+          aria-label="English narration level"
         >
           {(Object.keys(LEVELS) as Level[]).map((l) => (
             <option key={l} value={l}>
@@ -692,7 +794,11 @@ function LevelPanel({
             </option>
           ))}
         </select>
-        {confirm ? (
+        {cached && deck.level !== level ? (
+          <button type="button" onClick={reuse} className={smallBtn}>
+            Use the {level} version already made
+          </button>
+        ) : confirm ? (
           <>
             <span className="text-xs text-gray-600">
               Rewrite {withNarration} narrations at {level}?
@@ -727,7 +833,8 @@ function LevelPanel({
             type="button"
             className={smallBtn}
             onClick={() => {
-              onChange(undo);
+              // Keep translations and versions made since; only the English goes back.
+              onChange({ ...undo, lang: latest.current?.lang });
               setUndo(null);
               setResult(null);
             }}
@@ -844,14 +951,13 @@ function PresentMode({
             count={count}
             dataset={dataset}
             large
+            lang={langOf(deck)}
           />
         </div>
       </div>
       {showNarration && (
-        <div className="max-h-40 overflow-auto bg-gray-800 text-gray-100 px-6 py-3 text-lg leading-relaxed whitespace-pre-wrap">
-          {slide.narration.trim() || (
-            <span className="text-gray-500">(No narration)</span>
-          )}
+        <div className="max-h-40 overflow-auto bg-gray-800 text-gray-100 px-6 py-3 text-lg leading-relaxed">
+          <NarrationText slide={slide} lang={langOf(deck)} dark />
         </div>
       )}
       <div className="flex items-center justify-between gap-3 px-4 py-2 bg-gray-900 text-gray-300 text-sm">
@@ -903,8 +1009,15 @@ function GammaPanel({ deck }: { deck: Deck }) {
   const { dataset, comparisonDisplays } = useSession();
   const [result, setResult] = useState<DeckPrompt | null>(null);
   // Made only when the button is pressed, from the slides as they are now.
-  const generate = () =>
-    dataset && setResult(deckGammaPrompt(dataset, deck, comparisonDisplays));
+  const [missing, setMissing] = useState<string[]>([]);
+  const generate = () => {
+    if (!dataset) return;
+    const gaps = missingJapanese(dataset, deck);
+    setMissing(gaps);
+    setResult(
+      gaps.length ? null : deckGammaPrompt(dataset, deck, comparisonDisplays),
+    );
+  };
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
       <div>
@@ -915,7 +1028,8 @@ function GammaPanel({ deck }: { deck: Deck }) {
           A prompt with your slides exactly as they are here: titles, bullet
           points, your graphs with the real numbers, in your order. Your
           narration goes into the speaker notes of each slide, not on the
-          slides. This does not use the AI.
+          slides. It follows your slide and narration languages. This does not
+          use the AI.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -936,6 +1050,17 @@ function GammaPanel({ deck }: { deck: Deck }) {
           />
         )}
       </div>
+      {missing.length > 0 && (
+        <p className="text-xs text-amber-800" role="alert">
+          The prompt was not made because Japanese is still missing:{" "}
+          {missing.join(", ")}. Press “Prepare Japanese” above, or choose English.
+        </p>
+      )}
+      {result && usesPlaceholders(deck) && (
+        <p className="text-xs text-amber-800">
+          This prompt contains 【練習】 placeholders from practice mode.
+        </p>
+      )}
       {result && (
         <>
           {result.missingNarration.length > 0 && (

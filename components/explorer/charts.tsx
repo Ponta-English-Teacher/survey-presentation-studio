@@ -1,6 +1,11 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { num, pct } from "@/lib/explorer/findings";
+
+/** Slides with Japanese or bilingual labels wrap long labels instead of cutting them off. */
+export const WrapLabels = createContext(false);
+const useLabelClass = () => (useContext(WrapLabels) ? "break-words" : "truncate");
 
 // Validated categorical order (identity) and a single-hue blue ramp (ordered scales).
 export const CATEGORICAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -25,11 +30,12 @@ export interface BarRow {
 
 /** Horizontal bars on a fixed 0–100% scale, with the count and percentage beside each bar. */
 export function BarList({ rows, color = CATEGORICAL[0], denominator }: { rows: BarRow[]; color?: string; denominator?: number }) {
+  const labelClass = useLabelClass();
   return (
     <div className="space-y-1.5" role="list">
       {rows.map((r) => (
         <div key={r.label} role="listitem" className="grid grid-cols-[minmax(0,11rem)_1fr_auto] sm:grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-3 text-sm">
-          <span className="text-gray-700 truncate" title={r.label}>
+          <span className={`text-gray-700 ${labelClass}`} title={r.label}>
             {r.label}
           </span>
           <div className="h-4 bg-gray-100 rounded" title={`${r.label}: ${r.count}${denominator !== undefined ? ` of ${denominator}` : ""} (${pct(r.percent)})`}>
@@ -71,13 +77,14 @@ export function StackedBars({
   ordered: boolean;
 }) {
   const colorOf = (label: string) => optionColor(options.indexOf(label), options.length, ordered);
+  const labelClass = useLabelClass();
   return (
     <div className="space-y-3">
       <Legend items={options.map((o) => ({ label: o, color: colorOf(o) }))} />
       <div className="space-y-2">
         {groups.map((g) => (
           <div key={g.label} className="grid grid-cols-[minmax(0,9rem)_1fr] sm:grid-cols-[minmax(0,12rem)_1fr] items-center gap-3 text-sm">
-            <span className="text-gray-700 truncate" title={g.label}>
+            <span className={`text-gray-700 ${labelClass}`} title={g.label}>
               {g.label} <span className="text-gray-400 tabular-nums">n={g.valid}</span>
             </span>
             <div className="flex h-6 gap-[2px] bg-gray-100 rounded overflow-hidden">
@@ -140,9 +147,13 @@ export function GroupedBars({
 /** Min–max range with the mean (dot) and median (tick) per group, on one shared axis. */
 export function RangePlot({
   groups,
+  note,
 }: {
+  /** Replaces the English key above the plot. */
+  note?: string;
   groups: { label: string; n: number; min: number; max: number; mean: number; median: number }[];
 }) {
+  const labelClass = useLabelClass();
   if (groups.length === 0) return null;
   const lo = Math.min(...groups.map((g) => g.min));
   const hi = Math.max(...groups.map((g) => g.max));
@@ -151,11 +162,15 @@ export function RangePlot({
   return (
     <div className="space-y-2">
       <p className="text-xs text-gray-500">
-        Line = lowest to highest answer · <span className="font-semibold">●</span> mean · <span className="font-semibold">|</span> median
+        {note ?? (
+          <>
+            Line = lowest to highest answer · <span className="font-semibold">●</span> mean · <span className="font-semibold">|</span> median
+          </>
+        )}
       </p>
       {groups.map((g, i) => (
         <div key={g.label} className="grid grid-cols-[minmax(0,9rem)_1fr] sm:grid-cols-[minmax(0,12rem)_1fr] items-center gap-3 text-sm">
-          <span className="text-gray-700 truncate" title={g.label}>
+          <span className={`text-gray-700 ${labelClass}`} title={g.label}>
             {g.label} <span className="text-gray-400 tabular-nums">n={g.n}</span>
           </span>
           <div

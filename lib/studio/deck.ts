@@ -26,6 +26,7 @@ import {
 import type { AdviceResult } from "../advice/types";
 import type { NarrationWork } from "../advice/narration";
 import { buildConclusion, type Conclusion } from "./conclusion";
+import { normalizeLang, type LangData } from "./language";
 
 export const SCHEMA = 1;
 export const LEVELS = {
@@ -78,6 +79,8 @@ export interface Deck {
   builtAt: string;
   updatedAt: string;
   slides: Slide[];
+  /** Slide/narration language and Japanese versions (absent: English only). */
+  lang?: LangData;
 }
 
 export const validLevel = (v: unknown): Level =>
@@ -506,6 +509,7 @@ export function normalizeDeck(raw: unknown): Deck | null {
     builtAt: typeof d.builtAt === "string" ? d.builtAt : "",
     updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
     slides,
+    ...(d.lang ? { lang: normalizeLang(d.lang) } : {}),
   };
 }
 

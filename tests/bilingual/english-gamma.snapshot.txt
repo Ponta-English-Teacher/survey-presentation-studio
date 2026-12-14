@@ -1,0 +1,62 @@
+Create exactly 3 presentation slides, in the order given.
+
+IMPORTANT:
+- Use the provided slide content without rewriting it (titles, subtitles and bullet points exactly as written).
+- Place each narration in the speaker notes of its corresponding slide.
+- Do not display narration on the slides.
+- Preserve the English language level of the narration (B1 — Intermediate English); do not rewrite it.
+- Use every number exactly as given. Do not invent, estimate, round or change numbers.
+- Do not add new information, slides, opinions or conclusions.
+- Draw each chart from the data given, as the chart type stated, and label it with percentages and the number of respondents (n).
+- Design: clean, modern and easy to read in a classroom; 16:9; large text; one chart per slide; consistent colours.
+
+--- SLIDE 1 ---
+Slide content:
+Layout: title slide (large title, no chart)
+Title: AI and English learning
+Subtitle: How do students use AI?
+Presenter(s): Group 3
+Date: 9 December 2026
+
+Speaker notes (narration, not shown on the slide):
+Hello.
+
+--- SLIDE 2 ---
+Slide content:
+Title: Trust
+Bullet points:
+- Yes: rated 4 or 5
+Chart: How much do you trust AI-generated English? (1–5) — by Would you recommend AI for English learning?
+  Chart type: 100% stacked horizontal bar chart: one bar per group, divided into the answer categories (percentages within each group)
+  Answer categories: 5 original answers
+  Data (use exactly):
+    Group | n (answered) | 1 (count) | 1 (%) | 2 (count) | 2 (%) | 3 (count) | 3 (%) | 4 (count) | 4 (%) | 5 (count) | 5 (%)
+    Yes | 16 | 0 | 0.0% | 2 | 12.5% | 5 | 31.3% | 6 | 37.5% | 3 | 18.8%
+    Not sure | 10 | 0 | 0.0% | 1 | 10.0% | 7 | 70.0% | 2 | 20.0% | 0 | 0.0%
+    No | 6 | 0 | 0.0% | 1 | 16.7% | 2 | 33.3% | 3 | 50.0% | 0 | 0.0%
+
+Speaker notes (narration, not shown on the slide):
+Students who recommend AI trust it more.
+
+--- SLIDE 3 ---
+Slide content:
+Title: Usefulness
+Chart: How useful is AI for English learning? (1–5)
+  Chart type: Bar chart of the answers (percent of the people who answered)
+  Data (use exactly):
+    Answer | Count | Percent of answered (n = 32)
+    1 | 0 | 0.0%
+    2 | 1 | 3.1%
+    3 | 10 | 31.3%
+    4 | 14 | 43.8%
+    5 | 7 | 21.9%
+    Mean | 3.84
+    Median | 4
+    Lowest | 2
+    Highest | 5
+    Respondents | 35
+    Answered | 32
+    No answer | 3
+
+Speaker notes (narration, not shown on the slide):
+(none)

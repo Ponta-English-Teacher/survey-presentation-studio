@@ -10,14 +10,39 @@ import ComparisonView, {
 } from "@/components/explorer/ComparisonView";
 import QuestionResult from "@/components/explorer/QuestionResult";
 import { useSession } from "@/components/shell/SessionProvider";
+import { StudioChart } from "./StudioChart";
+import { graphTitles } from "@/lib/studio/graphLabels";
+import {
+  defaultLang,
+  jaDate,
+  slideText,
+  type LangData,
+} from "@/lib/studio/language";
+
+/** One piece of slide text: English, Japanese, or English with Japanese under it. */
+function Text({ lang, en }: { lang: LangData; en: string }) {
+  const t = slideText(lang, en);
+  if (!t.ja) return <>{t.en}</>;
+  if (!t.en) return <span lang="ja">{t.ja}</span>;
+  return (
+    <>
+      <span className="block">{t.en}</span>
+      <span className="block text-[0.8em] font-normal opacity-80" lang="ja">
+        {t.ja}
+      </span>
+    </>
+  );
+}
 
 /** A real graph drawn from the survey data, with the student's graph settings. */
 export function SlideGraph({
   dataset,
   graph,
+  lang = defaultLang(),
 }: {
   dataset: SurveyDataset;
   graph: GraphRef;
+  lang?: LangData;
 }) {
   const { comparisonDisplays } = useSession();
   const content = useMemo(() => {
@@ -48,6 +73,8 @@ export function SlideGraph({
           targetHeader: content.c.target.header,
         })
       ] ?? DEFAULT_DISPLAY;
+    if (lang.slide !== "en")
+      return <StudioChart lang={lang} comparison={content.c} display={display} />;
     return (
       <ComparisonView
         comparison={content.c}
@@ -57,13 +84,9 @@ export function SlideGraph({
       />
     );
   }
+  if (lang.slide !== "en")
+    return <StudioChart lang={lang} analysis={content.a} />;
   return <QuestionResult analysis={content.a} />;
-}
-
-export function graphTitle(graph: GraphRef): string {
-  return graph.kind === "comparison"
-    ? `${graph.targetHeader} — by ${graph.groupHeader}`
-    : graph.header;
 }
 
 /** One slide: title, bullet points and the graph (narration is shown separately). */
@@ -73,36 +96,42 @@ export function SlideView({
   count,
   dataset,
   large = false,
+  lang = defaultLang(),
 }: {
   slide: Slide;
   index: number;
   count: number;
   dataset: SurveyDataset;
   large?: boolean;
+  lang?: LangData;
 }) {
   const bullets = visibleBullets(slide);
   const title = slide.title.trim();
   if (slide.layout === "title")
-    return <TitleSlide slide={slide} large={large} />;
+    return <TitleSlide slide={slide} large={large} lang={lang} />;
+  const bilingual = lang.slide === "both";
+  const heading = slide.graph ? graphTitles(lang, slide.graph) : null;
   return (
     <div
       className={`relative bg-white flex flex-col ${large ? "p-10 gap-6" : "p-6 gap-4"} h-full`}
       aria-label={`Slide ${index + 1}`}
     >
       <h2
-        className={`font-bold text-gray-900 leading-tight ${large ? "text-4xl" : "text-2xl"} ${title ? "" : "text-gray-300"}`}
+        className={`font-bold text-gray-900 leading-tight ${large ? (bilingual ? "text-3xl" : "text-4xl") : bilingual ? "text-xl" : "text-2xl"} ${title ? "" : "text-gray-300"}`}
       >
-        {title || "(No title yet)"}
+        {title ? <Text lang={lang} en={title} /> : "(No title yet)"}
       </h2>
       <div
         className={`flex-1 min-h-0 grid gap-6 ${slide.graph && bullets.length ? "md:grid-cols-[2fr_3fr]" : ""}`}
       >
         {bullets.length > 0 && (
           <ul
-            className={`space-y-2 list-disc pl-6 text-gray-800 ${large ? "text-2xl leading-snug" : "text-base"}`}
+            className={`space-y-2 list-disc pl-6 text-gray-800 ${large ? (bilingual ? "text-xl leading-snug overflow-auto" : "text-2xl leading-snug") : bilingual ? "text-sm overflow-auto" : "text-base"}`}
           >
             {bullets.map((b, i) => (
-              <li key={i}>{b}</li>
+              <li key={i}>
+                <Text lang={lang} en={b} />
+              </li>
             ))}
           </ul>
         )}
@@ -111,11 +140,16 @@ export function SlideView({
             <p
               className={`font-semibold text-gray-600 mb-2 ${large ? "text-base" : "text-xs"}`}
             >
-              {graphTitle(slide.graph)}
+              {heading!.en && <span className="block">{heading!.en}</span>}
+              {heading!.ja && (
+                <span className="block" lang="ja">
+                  {heading!.ja}
+                </span>
+              )}
             </p>
             {/* Larger chart text on the big screen. */}
             <div style={large ? { zoom: 1.5 } : undefined}>
-              <SlideGraph dataset={dataset} graph={slide.graph} />
+              <SlideGraph dataset={dataset} graph={slide.graph} lang={lang} />
             </div>
           </div>
         )}
@@ -130,11 +164,25 @@ export function SlideView({
 }
 
 /** The opening slide: a large centred title, subtitle, presenters and date. */
-function TitleSlide({ slide, large }: { slide: Slide; large: boolean }) {
+function TitleSlide({
+  slide,
+  large,
+  lang,
+}: {
+  slide: Slide;
+  large: boolean;
+  lang: LangData;
+}) {
   const title = slide.title.trim();
   const subtitle = slide.subtitle?.trim();
   const who = slide.presenter?.trim();
-  const date = slide.date?.trim();
+  const raw = slide.date?.trim();
+  const date =
+    !raw || lang.slide === "en"
+      ? raw
+      : lang.slide === "ja" || jaDate(raw) === raw
+        ? jaDate(raw)
+        : `${raw} / ${jaDate(raw)}`;
   return (
     <div
       className={`relative h-full bg-white flex flex-col justify-center ${large ? "px-24" : "px-12"}`}
@@ -146,13 +194,13 @@ function TitleSlide({ slide, large }: { slide: Slide; large: boolean }) {
       <h1
         className={`font-bold text-gray-900 leading-tight ${large ? "text-6xl" : "text-3xl"} ${title ? "" : "text-gray-300"}`}
       >
-        {title || "(No title yet)"}
+        {title ? <Text lang={lang} en={title} /> : "(No title yet)"}
       </h1>
       {subtitle && (
         <p
           className={`mt-4 text-gray-600 leading-snug ${large ? "text-3xl" : "text-lg"}`}
         >
-          {subtitle}
+          <Text lang={lang} en={subtitle} />
         </p>
       )}
       {(who || date) && (
