@@ -8,7 +8,7 @@
  */
 import { addTexts, checkClaims, emptyIndex } from "../presentation-coach/claims";
 import type { RunOptions } from "../presentation-coach/service";
-import { isMockMode, modelFor } from "../presentation-coach/service";
+import { isMockMode, modelFor, shortAnswerParams } from "../presentation-coach/service";
 
 export const MAX_COMMENT_CHARS = 1000;
 
@@ -139,9 +139,10 @@ export const EXPRESS_MAX_OUTPUT_TOKENS = 400;
 export async function runExpress(req: ExpressRequest, opts: RunOptions): Promise<ExpressResult> {
   if (isMockMode(opts.env)) return mockExpress(req);
   const client = opts.createClient();
+  const model = opts.model ?? modelFor(opts.env);
   const response = await client.chat.completions.create({
-    model: opts.model ?? modelFor(opts.env),
-    temperature: 0.2,
+    model,
+    ...shortAnswerParams(model, 0.2),
     max_completion_tokens: opts.maxOutputTokens ?? EXPRESS_MAX_OUTPUT_TOKENS,
     messages: [
       { role: "system", content: EXPRESS_SYSTEM_PROMPT },

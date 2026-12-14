@@ -16,18 +16,18 @@ describe("teacher page cost estimate uses each function's own model", () => {
     expect(priceFor("some-new-model", { inputPer1M: 3, outputPer1M: 12 })).toMatchObject({ inputPer1M: 3, outputPer1M: 12, known: false });
   });
 
-  it("prices advice, narration and level at gpt-5 and English help at gpt-4o (today's real counts)", async () => {
+  it("prices advice, narration and level at gpt-6.2-sol and English help at gpt-6-luna (today's real counts)", async () => {
     const env = {};
     const cfg = usageConfig(env);
     const store = new MemoryStore();
     await recordUsage(store, "advice", { inputTokens: 287_113, outputTokens: 280_666 });
     await recordUsage(store, "express", { inputTokens: 619, outputTokens: 105 });
     const models = Object.fromEntries((["advice", "narration", "level", "express"] as const).map((f) => [f, featureModel(f, env, cfg.model)]));
-    expect(models).toEqual({ advice: "gpt-5", narration: "gpt-5", level: "gpt-5", express: "gpt-4o" });
+    expect(models).toEqual({ advice: "gpt-6.2-sol", narration: "gpt-6.2-sol", level: "gpt-6.2-sol", express: "gpt-6-luna" });
     const s = await usageSummary(store, cfg, ["advice", "express"], new Date(), models);
-    expect(s.byFeature.advice).toMatchObject({ model: "gpt-5", inputPer1M: 1.25, outputPer1M: 10 });
-    expect(s.byFeature.advice.estimatedCostUSD).toBeCloseTo((287_113 * 1.25 + 280_666 * 10) / 1e6, 8); // ≈ $3.17, not $3.52
-    expect(s.byFeature.express.estimatedCostUSD).toBeCloseTo((619 * 2.5 + 105 * 10) / 1e6, 8);
+    expect(s.byFeature.advice).toMatchObject({ model: "gpt-6.2-sol", inputPer1M: 2, outputPer1M: 10 });
+    expect(s.byFeature.advice.estimatedCostUSD).toBeCloseTo((287_113 * 2 + 280_666 * 10) / 1e6, 8);
+    expect(s.byFeature.express.estimatedCostUSD).toBeCloseTo((619 * 0.1 + 105 * 0.5) / 1e6, 8);
     expect(s.estimatedCostUSD).toBeCloseTo(s.byFeature.advice.estimatedCostUSD + s.byFeature.express.estimatedCostUSD, 10);
   });
 });

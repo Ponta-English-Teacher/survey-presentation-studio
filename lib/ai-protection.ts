@@ -61,7 +61,7 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status }
  * stronger model by default (OPENAI_ADVICE_MODEL overrides it). Short English help
  * keeps the general model (OPENAI_MODEL).
  */
-export const DEFAULT_ADVICE_MODEL = "gpt-5";
+export const DEFAULT_ADVICE_MODEL = "gpt-6.2-sol";
 
 export function featureModel(feature: AiFeature, env: Env, general: string): string {
   // Narration feedback judges ideas against the data, so it uses the same stronger model.

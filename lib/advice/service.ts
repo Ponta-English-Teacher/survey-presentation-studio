@@ -7,9 +7,9 @@ import { ADVICE_SCHEMA, ADVICE_SYSTEM_PROMPT, buildAdvicePrompt } from "./prompt
 import type { AdviceRequest, AdviceResult, RawAdvice } from "./types";
 import { validateAdvice } from "./validate";
 
-/** Reasoning models (o-series, gpt-5 family) take reasoning_effort instead of temperature. */
+/** Reasoning models (o-series, gpt-5 and gpt-6 families) take reasoning_effort instead of temperature. */
 export function isReasoningModel(model: string): boolean {
-  return /^(o\d|gpt-5)/i.test(model);
+  return /^(o\d|gpt-[56])/i.test(model);
 }
 
 export function isAdviceRequest(body: unknown): body is AdviceRequest {

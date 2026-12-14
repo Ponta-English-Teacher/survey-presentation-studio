@@ -34,7 +34,7 @@ function positive(v: string | undefined, fallback: number): number {
     : fallback;
 }
 
-export const DEFAULT_MODEL = "gpt-4o";
+export const DEFAULT_MODEL = "gpt-6-luna";
 
 export function usageConfig(env: Env): UsageConfig {
   return {
@@ -43,7 +43,7 @@ export function usageConfig(env: Env): UsageConfig {
     total: positive(env.AI_LIMIT_TOTAL, 2000),
     timeZone: env.AI_TIMEZONE || "Asia/Tokyo",
     model: env.OPENAI_MODEL || DEFAULT_MODEL,
-    // Defaults are gpt-4o list prices; check the current OpenAI price list and set these for your model.
+    // Fallback for models missing from pricing.ts (deliberately on the high side).
     inputPer1M: positive(env.AI_PRICE_INPUT_PER_1M, 2.5),
     outputPer1M: positive(env.AI_PRICE_OUTPUT_PER_1M, 10),
     maxInputTokens: positive(env.AI_MAX_INPUT_TOKENS, 16000),

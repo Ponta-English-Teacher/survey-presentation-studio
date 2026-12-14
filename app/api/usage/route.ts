@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   }
   try {
     const cfg = usageConfig(env);
-    // Each function's cost is estimated with the model it actually uses (e.g. advice: gpt-5).
+    // Each function's cost is estimated with the model it actually uses (e.g. advice: gpt-6.2-sol).
     const models = Object.fromEntries(
       (Object.keys(AI_FEATURES) as AiFeature[]).map((f) => [
         f,

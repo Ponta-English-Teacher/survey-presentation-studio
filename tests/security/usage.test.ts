@@ -7,7 +7,7 @@ const NOW = new Date("2026-12-03T03:00:00Z");
 
 describe("configuration", () => {
   it("uses the provisional defaults", () => {
-    expect(cfg()).toMatchObject({ perSessionDay: 30, globalDay: 300, total: 2000, model: "gpt-4o", timeZone: "Asia/Tokyo" });
+    expect(cfg()).toMatchObject({ perSessionDay: 30, globalDay: 300, total: 2000, model: "gpt-6-luna", timeZone: "Asia/Tokyo" });
   });
   it("reads limits, model and prices from environment variables", () => {
     expect(cfg({ AI_LIMIT_SESSION_PER_DAY: "5", AI_LIMIT_GLOBAL_PER_DAY: "50", AI_LIMIT_TOTAL: "400", OPENAI_MODEL: "gpt-4o-mini", AI_PRICE_INPUT_PER_1M: "0.15" })).toMatchObject({
@@ -77,7 +77,7 @@ describe("monitoring", () => {
     expect(s.byFeature.coach).toMatchObject({ requests: 1, inputTokens: 4000, outputTokens: 1000, practice: 1, errors: 0 });
     expect(s.byFeature.express).toMatchObject({ requests: 1, errors: 1 });
     expect(s.tokens).toEqual({ input: 4500, output: 1100 });
-    expect(s.estimatedCostUSD).toBeCloseTo((4500 * 2.5 + 1100 * 10) / 1e6, 10);
+    expect(s.estimatedCostUSD).toBeCloseTo((4500 * 0.1 + 1100 * 0.5) / 1e6, 10);
     expect(s.storage).toBe("memory");
   });
 });

@@ -13,6 +13,8 @@ export interface Price {
 
 // Longest names first, so "gpt-5-mini" is not priced as "gpt-5".
 const PRICES: [string, Price][] = [
+  ["gpt-6.2-sol", { inputPer1M: 2, outputPer1M: 10 }],
+  ["gpt-6-luna", { inputPer1M: 0.1, outputPer1M: 0.5 }],
   ["gpt-5-nano", { inputPer1M: 0.05, outputPer1M: 0.4 }],
   ["gpt-5-mini", { inputPer1M: 0.25, outputPer1M: 2 }],
   ["gpt-5", { inputPer1M: 1.25, outputPer1M: 10 }],

@@ -1,6 +1,7 @@
 /**
  * Runs the coach: mock mode for development (no key, no cost), or the AI.
  */
+import { isReasoningModel } from "../advice/service";
 import { normalizeAdvice } from "./advice";
 import { mockCoachResponse } from "./mock";
 import { buildCoachPrompt, COACH_RESPONSE_SCHEMA, COACH_SYSTEM_PROMPT } from "./prompt";
@@ -28,12 +29,19 @@ export interface ChatClient {
   };
 }
 
-/** Model from OPENAI_MODEL (default gpt-4o). */
+/** Model from OPENAI_MODEL (default gpt-6-luna). */
 export function modelFor(env: Env): string {
-  return env.OPENAI_MODEL || "gpt-4o";
+  return env.OPENAI_MODEL || "gpt-6-luna";
 }
 
 export const COACH_MAX_OUTPUT_TOKENS = 3000;
+
+/**
+ * For short answers with a small output limit: reasoning models take no
+ * temperature, and reasoning is switched off so it cannot use up the limit.
+ */
+export const shortAnswerParams = (model: string, temperature: number) =>
+  isReasoningModel(model) ? { reasoning_effort: "none" } : { temperature };
 
 export interface RunOptions {
   env: Env;
@@ -50,7 +58,7 @@ export async function runCoach(req: CoachRequest, opts: RunOptions & { now?: Dat
   const client = opts.createClient();
   const response = await client.chat.completions.create({
     model: opts.model ?? modelFor(opts.env),
-    temperature: 0.4,
+    ...shortAnswerParams(opts.model ?? modelFor(opts.env), 0.4),
     max_completion_tokens: opts.maxOutputTokens ?? COACH_MAX_OUTPUT_TOKENS,
     messages: [
       { role: "system", content: COACH_SYSTEM_PROMPT },

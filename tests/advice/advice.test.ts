@@ -296,7 +296,7 @@ describe("calling the model (fake client, no network)", () => {
   });
 
   it("uses temperature for gpt-4o and reasoning effort for reasoning models, with a generous output limit", async () => {
-    for (const model of ["gpt-4o", "gpt-5"]) {
+    for (const model of ["gpt-4o", "gpt-6.2-sol"]) {
       const { client, create } = fake(body);
       const r = await runAdvice(req, {
         mode: "ai",
@@ -333,7 +333,7 @@ describe("calling the model (fake client, no network)", () => {
 describe("model choice", () => {
   it("uses a stronger model for the whole-survey advice, and the general model for short English help", async () => {
     const { featureModel } = await import("../../lib/ai-protection");
-    expect(featureModel("advice", {}, "gpt-4o")).toBe("gpt-5");
+    expect(featureModel("advice", {}, "gpt-4o")).toBe("gpt-6.2-sol");
     expect(
       featureModel("advice", { OPENAI_ADVICE_MODEL: "gpt-4.1" }, "gpt-4o"),
     ).toBe("gpt-4.1");
