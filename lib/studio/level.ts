@@ -11,6 +11,7 @@ import type { AiRunContext } from "../ai-protection";
 import { isDiscouraged } from "../presentation-coach/guard";
 import { isReasoningModel } from "../advice/service";
 import { LEVELS, LIMITS, type Level } from "./deck";
+import { isDuration, wordCount, type Duration, type SlideRole } from "./duration";
 
 export interface LevelSlide {
   title: string;
@@ -18,12 +19,24 @@ export interface LevelSlide {
   narration: string;
   /** Group names in this slide's graph, to check numbers stay with their group. */
   groups?: string[];
+  /** Fitting to a length only: what the slide does, its word target, and the next slide's title. */
+  role?: SlideRole;
+  target?: number;
+  next?: string;
 }
 
 export interface LevelRequest {
   level: Level;
   slides: LevelSlide[];
+  /**
+   * Target length in minutes. When given, the narration of every slide is
+   * written (or rewritten) to fit it, with transitions, instead of only being
+   * reworded at the level.
+   */
+  duration?: Duration;
 }
+
+const ROLES: SlideRole[] = ["opening", "question", "finding", "conclusion", "other"];
 
 export interface LevelResult {
   source: "ai" | "mock";
@@ -61,8 +74,14 @@ export function isLevelRequest(body: unknown): body is LevelRequest {
         (s.groups === undefined ||
           (Array.isArray(s.groups) &&
             s.groups.length <= 50 &&
-            s.groups.every((x) => typeof x === "string" && x.length <= 500))),
-    )
+            s.groups.every((x) => typeof x === "string" && x.length <= 500))) &&
+        (s.role === undefined || ROLES.includes(s.role)) &&
+        (s.target === undefined ||
+          (Number.isInteger(s.target) && s.target >= 0 && s.target <= 1000)) &&
+        (s.next === undefined ||
+          (typeof s.next === "string" && s.next.length <= LIMITS.title)),
+    ) &&
+    (b.duration === undefined || isDuration(b.duration))
   );
 }
 
@@ -212,6 +231,7 @@ export function validateLevel(
   req: LevelRequest,
   source: "ai" | "mock",
 ): LevelResult {
+  if (req.duration) return validateFit(raw, req, source);
   const got = Array.isArray(raw?.narrations) ? raw.narrations : [];
   const kept: LevelResult["kept"] = [];
   const narrations = req.slides.map((s, i) => {
@@ -244,14 +264,15 @@ export async function runLevel(
   req: LevelRequest,
   ctx: AiRunContext,
 ): Promise<LevelResult> {
-  if (ctx.mode === "mock") return validateLevel(mockLevel(req), req, "mock");
+  if (ctx.mode === "mock")
+    return validateLevel(req.duration ? mockFit(req) : mockLevel(req), req, "mock");
   const model = ctx.model;
   const client = ctx.createClient();
   const response = await client.chat.completions.create({
     model,
     messages: [
-      { role: "system", content: LEVEL_SYSTEM_PROMPT },
-      { role: "user", content: buildLevelPrompt(req) },
+      { role: "system", content: systemPromptFor(req) },
+      { role: "user", content: userPromptFor(req) },
     ],
     response_format: {
       type: "json_schema",
@@ -274,4 +295,177 @@ export async function runLevel(
   if (choice.finish_reason === "length")
     throw new Error("The AI answer was cut off (output limit reached).");
   return validateLevel(JSON.parse(choice.message.content), req, "ai");
+}
+
+// ── Fitting the narration to a target length ────────────────────────────────
+
+export const FIT_SYSTEM_PROMPT = `You are an English teacher helping university students in Japan give a short spoken presentation of their own survey results. Write the spoken narration for every slide so the whole talk fits the target length (about 100 words a minute) at the requested English level.
+
+WHAT A GOOD NARRATION DOES
+- Opening slide: greet the audience and say in one or two sentences what the survey is about.
+- Research question slide: say the research question (and hypothesis, if there is one) and how many people answered.
+- Finding slides: say what the graph shows using only the one to three most important numbers, then say what it may mean for the research question. Do not read out every statistic; the slide already shows them.
+- Conclusion slide: answer the research question briefly from the findings and thank the audience.
+- End every slide except the last with one short transition to the next slide (its title is given), e.g. "Next, let's look at how often students check AI answers."
+- Each slide has a word target. Stay close to it (within about 15%). Shorter talks keep only the most meaningful point of each slide.
+
+THE STUDENTS' OWN IDEAS
+- The "Draft" is the students' narration or the AI advice. Keep its ideas, interpretations and the speaker's voice ("we", "our survey", "I think"); shorten or reorganise it to fit. Never add a new idea, reason, result or opinion that is not in the draft or on the slide.
+
+NUMBERS (very important)
+- Use only numbers that are on the slide or in the draft, exactly as written (e.g. "6 of 23 (26.1%)"). Do not round, calculate, combine or invent numbers.
+- Keep each number in the same sentence as the group and answer it describes.
+- Never say that one thing causes, leads to or proves another. Keep "may", "might", "tend to", "in our survey".
+
+CLEAR SPOKEN ENGLISH
+- Name the subject of every sentence ("students with personal contact", "first-year students"). Do not start a sentence with "This", "It", "They", "These", "That" or "Those" followed by a verb; repeat the noun instead.
+- Short, natural sentences that are easy to say aloud at the level.
+- Return one narration per slide, in the same order, the same number of items.`;
+
+export function buildFitPrompt(req: LevelRequest): string {
+  const total = req.slides.reduce((t, s) => t + (s.target ?? 0), 0);
+  return [
+    `TARGET LENGTH: about ${req.duration} minutes (about ${total} words in total).`,
+    `TARGET LEVEL: ${LEVEL_GUIDE[req.level]}`,
+    "",
+    ...req.slides.flatMap((s, i) => [
+      `--- SLIDE ${i + 1} (${s.role ?? "other"}, about ${s.target ?? 0} words): ${s.title}`,
+      ...(s.bullets.filter((b) => b.trim()).length
+        ? [
+            "On the slide:",
+            ...s.bullets.filter((b) => b.trim()).map((b) => `- ${b}`),
+          ]
+        : []),
+      "Draft:",
+      s.narration.trim() || "(none)",
+      s.next ? `Next slide: ${s.next}` : "This is the last slide.",
+      "",
+    ]),
+    `Return exactly ${req.slides.length} narrations.`,
+  ].join("\n");
+}
+
+const systemPromptFor = (req: LevelRequest) =>
+  req.duration ? FIT_SYSTEM_PROMPT : LEVEL_SYSTEM_PROMPT;
+const userPromptFor = (req: LevelRequest) =>
+  req.duration ? buildFitPrompt(req) : buildLevelPrompt(req);
+export const promptLength = (req: LevelRequest) =>
+  systemPromptFor(req).length + userPromptFor(req).length;
+
+/**
+ * Group–percentage pairs: in each sentence, every percentage goes with the
+ * nearest group name ("50.0% of first-year students", "first-year students (50.0%)").
+ */
+function pairs(texts: string[], groups: string[]): Set<string> {
+  const names = groups
+    .filter((g) => /\p{L}/u.test(g))
+    .sort((a, b) => b.length - a.length)
+    .map((g) => g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const out = new Set<string>();
+  if (!names.length) return out;
+  const nameRe = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+  for (const t of texts)
+    for (const sentence of sentences(t)) {
+      const found = [...sentence.matchAll(nameRe)].map((m) => ({
+        start: m.index!,
+        end: m.index! + m[0].length,
+        name: m[0],
+      }));
+      if (!found.length) continue;
+      for (const m of sentence.matchAll(/\d+(?:\.\d+)?%/g)) {
+        const [a, b] = [m.index!, m.index! + m[0].length];
+        const gap = (f: (typeof found)[number]) => (f.end <= a ? a - f.end : f.start >= b ? f.start - b : 0);
+        const owner = found.reduce((x, y) => (gap(y) < gap(x) ? y : x));
+        out.add(`${owner.name}\u0000${Number(m[0].slice(0, -1))}`);
+      }
+    }
+  return out;
+}
+
+/** Why a fitted narration cannot be used for this slide, or null when it is fine. */
+export function fitProblem(original: LevelSlide, next: string): string | null {
+  if (!next.trim()) return "The new narration was empty.";
+  if (next.length > LIMITS.narration) return "The new narration was too long.";
+  const source = [original.title, ...original.bullets, original.narration];
+  const allowed = new Set(numbersIn([...source, original.next ?? ""].join(" ")));
+  const extra = numbersIn(next).filter((n) => !allowed.has(n));
+  if (extra.length)
+    return `It contained numbers that are not on this slide (${[...new Set(extra)].join(", ")}).`;
+  // A percentage said with a group name must belong to that group on the slide.
+  const groups = original.groups ?? [];
+  const known = pairs(source, groups);
+  const said = [...pairs([next], groups)];
+  if (known.size && said.some((p) => !known.has(p))) {
+    // Only when the group's own numbers are known (a group mentioned with another group's number).
+    const named = new Set([...known].map((k) => k.split("\u0000")[0]));
+    if (said.some((p) => named.has(p.split("\u0000")[0]) && !known.has(p)))
+      return "It put a percentage with a different group than on the slide.";
+  }
+  if (unclearStarts(next) > unclearStarts(original.narration))
+    return 'It used unclear words such as "this" or "they" instead of saying who or what is meant.';
+  const addedTone = sentences(next).filter(isDiscouraged);
+  if (addedTone.length && !sentences(original.narration).some(isDiscouraged))
+    return "It added a claim about causes or proof.";
+  return null;
+}
+
+function validateFit(
+  raw: { narrations?: unknown },
+  req: LevelRequest,
+  source: "ai" | "mock",
+): LevelResult {
+  const got = Array.isArray(raw?.narrations) ? raw.narrations : [];
+  const kept: LevelResult["kept"] = [];
+  const narrations = req.slides.map((s, i) => {
+    const next =
+      typeof got[i] === "string"
+        ? (got[i] as string).replace(/\s+\n/g, "\n").trim()
+        : "";
+    const problem =
+      got.length !== req.slides.length
+        ? "The AI did not return one narration per slide."
+        : fitProblem(s, next);
+    if (problem) {
+      kept.push({ index: i, reason: problem });
+      return s.narration;
+    }
+    return next;
+  });
+  return { source, level: req.level, narrations, kept };
+}
+
+/**
+ * Practice mode (no AI, no cost): a simple fit. Long narrations keep their
+ * first sentences up to the word target, empty slides get a plain sentence
+ * from the slide, and each slide ends with a transition to the next one.
+ */
+export function mockFit(req: LevelRequest): { narrations: string[] } {
+  return {
+    narrations: req.slides.map((s) => {
+      const target = s.target ?? 80;
+      const parts: string[] = [];
+      let words = 0;
+      for (const sentence of sentences(s.narration)) {
+        const w = wordCount(sentence);
+        if (parts.length && words + w > target) break;
+        parts.push(sentence);
+        words += w;
+      }
+      if (!parts.length) {
+        const title = s.title.trim().replace(/[.。?!？]+$/, "");
+        const first = s.bullets.find((b) => b.trim())?.trim().replace(/[.。]+$/, "");
+        if (s.role === "opening")
+          parts.push(`Hello, everyone. Today we will talk about our survey: ${title}.`);
+        else if (s.role === "conclusion")
+          parts.push(`To conclude, ${first ? `${first.charAt(0).toLowerCase()}${first.slice(1)}` : title}. Thank you for listening.`);
+        else {
+          if (title) parts.push(`Let's look at ${title}.`);
+          if (first) parts.push(/[?!]$/.test(first) ? first : `${first}.`);
+        }
+      }
+      if (s.next?.trim())
+        parts.push(`Next, let's look at ${s.next.trim().replace(/[.。]+$/, "")}.`);
+      return parts.join(" ");
+    }),
+  };
 }

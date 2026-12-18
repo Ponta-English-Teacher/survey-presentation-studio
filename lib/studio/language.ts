@@ -132,6 +132,23 @@ export function applyEnglishLevel(deck: Deck, sent: Slide[], narrations: string[
   return withLang({ ...deck, level, slides }, { enVersions }, now);
 }
 
+/**
+ * Applies narrations fitted to a target length. They are new narrations, not
+ * rewordings, so each fitted slide starts a new set of level versions (the
+ * old Japanese becomes out of date). Slides edited while waiting, and slides
+ * whose fitted narration was not used, are left alone.
+ */
+export function applyFittedNarration(deck: Deck, sent: Slide[], narrations: string[], level: Level, kept: number[], now = new Date()): Deck {
+  const enVersions = { ...langOf(deck).enVersions };
+  const slides = deck.slides.map((s) => {
+    const i = sent.findIndex((x) => x.id === s.id);
+    if (i < 0 || s.narration !== sent[i].narration || kept.includes(i) || !narrations[i]?.trim()) return s;
+    enVersions[s.id] = { [level]: narrations[i] };
+    return { ...s, narration: narrations[i] };
+  });
+  return withLang({ ...deck, level, slides }, { enVersions }, now);
+}
+
 // ── What is shown ────────────────────────────────────────────────────────────
 
 /** One piece of slide text in the chosen slide language: one or two lines. */

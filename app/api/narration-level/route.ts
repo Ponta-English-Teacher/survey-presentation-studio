@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { protectAiRoute } from "@/lib/ai-protection";
-import { buildLevelPrompt, isLevelRequest, LEVEL_SYSTEM_PROMPT, runLevel, type LevelRequest } from "@/lib/studio/level";
+import { isLevelRequest, promptLength, runLevel, type LevelRequest } from "@/lib/studio/level";
 
 export const maxDuration = 120;
 
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     maxBodyBytes: 300_000,
     parse: (body) => (isLevelRequest(body) ? body : null),
     invalidMessage: "The presentation could not be read. Please try again.",
-    promptChars: (req) => LEVEL_SYSTEM_PROMPT.length + buildLevelPrompt(req).length,
+    promptChars: (req) => promptLength(req),
     run: (req, ctx) => runLevel(req, ctx),
   });
 }

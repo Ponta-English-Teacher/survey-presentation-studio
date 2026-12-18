@@ -23,10 +23,18 @@ import {
   type DisplaySetting,
   type GroupSpec,
 } from "../advice/comparisons";
-import type { AdviceResult } from "../advice/types";
+import type { AdviceFinding, AdviceResult } from "../advice/types";
 import type { NarrationWork } from "../advice/narration";
 import { buildConclusion, type Conclusion } from "./conclusion";
 import { normalizeLang, type LangData } from "./language";
+import {
+  DEFAULT_DURATION,
+  isDuration,
+  rankFinding,
+  selectForDuration,
+  type Duration,
+  type FindingCandidate,
+} from "./duration";
 
 export const SCHEMA = 1;
 export const LEVELS = {
@@ -70,6 +78,16 @@ export interface Slide {
   date?: string;
 }
 
+/** What the students chose before the narration was made: length and English level. */
+export interface DeckPlan {
+  duration: Duration;
+  level: Level;
+  /** Findings / comparisons left out to fit the length (titles). */
+  omitted: string[];
+  /** The length the slides were chosen for when they were built. */
+  slidesFor?: Duration;
+}
+
 export interface Deck {
   schema: number;
   /** The narration level last applied with "Adjust narration" (null: as built). */
@@ -81,6 +99,8 @@ export interface Deck {
   slides: Slide[];
   /** Slide/narration language and Japanese versions (absent: English only). */
   lang?: LangData;
+  /** Target length and level (absent: slides built before this setting). */
+  plan?: DeckPlan;
 }
 
 export const validLevel = (v: unknown): Level =>
@@ -215,6 +235,10 @@ export interface BuildInput {
   narrations: Record<string, NarrationWork>;
   chosenComparisons: ChosenComparison[];
   comparisonDisplays: Record<string, DisplaySetting>;
+  /** Target length: only the findings that fit get a slide (absent: every finding). */
+  duration?: Duration;
+  /** English level for the narration, kept with the plan. */
+  level?: Level;
   now?: Date;
 }
 
@@ -226,6 +250,8 @@ export function buildDeck({
   narrations,
   chosenComparisons,
   comparisonDisplays,
+  duration,
+  level,
   now = new Date(),
 }: BuildInput): Deck {
   const slides: Slide[] = [];
@@ -275,17 +301,59 @@ export function buildDeck({
       )
       .map((c) => c.id),
   );
-  advice.findings.forEach((f, i) => {
+  const findingGraph = (f: AdviceFinding) => {
     // The main graph: a comparison the student chose, else any comparison, else a question.
     const ids = [
       ...f.graphs.filter((g) => chosenIds.has(g)),
       ...f.graphs.filter((g) => /^C\d+$/.test(g)),
       ...f.graphs,
     ];
-    const graph =
-      ids.map((id) => graphFromId(dataset, advice, id)).find(Boolean) ?? null;
+    return (
+      ids.map((id) => graphFromId(dataset, advice, id)).find(Boolean) ?? null
+    );
+  };
+  const graphs = advice.findings.map(findingGraph);
+
+  // Every chosen comparison gets a slide, even if the AI did not discuss it.
+  const extra: ChosenComparison[] = [];
+  for (const c of chosenComparisons) {
+    const dup = (x: ChosenComparison) =>
+      x.groupHeader === c.groupHeader && x.targetHeader === c.targetHeader;
+    if (graphs.some((g) => samePair(g, c)) || extra.some(dup)) continue;
+    if (answerGroups(dataset, c.groupHeader)) extra.push(c);
+  }
+
+  // A target length keeps only the most meaningful findings that fit.
+  const candidates: FindingCandidate[] = [
+    ...advice.findings.map((f, i) => ({
+      kind: "finding" as const,
+      index: i,
+      title: f.title,
+      rank: rankFinding(
+        f,
+        f.graphs.some((g) => chosenIds.has(g)),
+        !!narrations[String(i)]?.narration?.trim(),
+      ),
+    })),
+    ...extra.map((c, i) => ({
+      kind: "comparison" as const,
+      index: i,
+      title: `${c.targetHeader} — by ${c.groupHeader}`,
+      rank: 1,
+    })),
+  ];
+  const plan = isDuration(duration)
+    ? selectForDuration(candidates, duration)
+    : { keep: candidates, omitted: [] };
+  const kept = (kind: FindingCandidate["kind"], i: number) =>
+    plan.keep.some((c) => c.kind === kind && c.index === i);
+  // Short talks show fewer numbers per slide.
+  const maxEvidence = duration === 3 ? 3 : 4;
+
+  advice.findings.forEach((f, i) => {
+    if (!kept("finding", i)) return;
     const own = narrations[String(i)]?.narration?.trim();
-    const bullets = f.evidence.slice(0, 4);
+    const bullets = f.evidence.slice(0, maxEvidence);
     if (f.written)
       bullets.push(
         `${f.written.count} of ${f.written.total} written answers: ${f.written.theme}`,
@@ -294,15 +362,12 @@ export function buildDeck({
       title: f.title,
       bullets,
       narration: own || f.whatWeCanSay.map((s) => s.text).join(" "),
-      graph,
+      graph: graphs[i],
     });
   });
 
-  // Every chosen comparison gets a slide, even if the AI did not discuss it.
-  for (const c of chosenComparisons) {
-    if (slides.some((s) => samePair(s.graph, c))) continue;
-    const groups = answerGroups(dataset, c.groupHeader);
-    if (!groups) continue;
+  extra.forEach((c, i) => {
+    if (!kept("comparison", i)) return;
     add({
       title: `${c.targetHeader} — by ${c.groupHeader}`,
       bullets: comparisonBullets(dataset, c, comparisonDisplays[pairKey(c)]),
@@ -311,10 +376,10 @@ export function buildDeck({
         kind: "comparison",
         groupHeader: c.groupHeader,
         targetHeader: c.targetHeader,
-        groups,
+        groups: answerGroups(dataset, c.groupHeader)!,
       },
     });
-  }
+  });
 
   // Conclusion: answers the research question from the checked findings and chosen comparisons (no AI).
   const conclusion = buildConclusion({
@@ -338,6 +403,16 @@ export function buildDeck({
     builtAt: at,
     updatedAt: at,
     slides,
+    ...(isDuration(duration)
+      ? {
+          plan: {
+            duration,
+            level: validLevel(level),
+            omitted: plan.omitted.map((c) => c.title),
+            slidesFor: duration,
+          },
+        }
+      : {}),
   })!;
 }
 
@@ -510,7 +585,38 @@ export function normalizeDeck(raw: unknown): Deck | null {
     updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : "",
     slides,
     ...(d.lang ? { lang: normalizeLang(d.lang) } : {}),
+    ...(normalizePlan(d.plan) ? { plan: normalizePlan(d.plan)! } : {}),
   };
+}
+
+function normalizePlan(raw: unknown): DeckPlan | null {
+  if (!raw || typeof raw !== "object") return null;
+  const p = raw as Record<string, unknown>;
+  if (!isDuration(p.duration)) return null;
+  return {
+    duration: p.duration,
+    level: validLevel(p.level),
+    omitted: Array.isArray(p.omitted)
+      ? p.omitted
+          .filter((t): t is string => typeof t === "string")
+          .slice(0, LIMITS.slides)
+          .map((t) => t.slice(0, LIMITS.title))
+      : [],
+    ...(isDuration(p.slidesFor) ? { slidesFor: p.slidesFor } : {}),
+  };
+}
+
+/** The deck with a new target length / level (the slides are not changed). */
+export function withPlan(
+  deck: Deck,
+  patch: Partial<Pick<DeckPlan, "duration" | "level">>,
+): Deck {
+  const base: DeckPlan = deck.plan ?? {
+    duration: DEFAULT_DURATION,
+    level: validLevel(deck.level),
+    omitted: [],
+  };
+  return { ...deck, plan: { ...base, ...patch }, updatedAt: new Date().toISOString() };
 }
 
 // ── Editing ──────────────────────────────────────────────────────────────────

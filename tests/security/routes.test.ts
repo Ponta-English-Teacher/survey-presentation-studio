@@ -131,7 +131,7 @@ describe("no AI request when a page opens", () => {
   it("live AI endpoints are only called from button handlers, never from effects", () => {
     const all = [...files("app"), ...files("components")];
     const callers = all.filter((f) => LIVE_AI.test(readFileSync(f, "utf8")));
-    expect(callers.sort()).toEqual(["app/(session)/coach/page.tsx", "app/(session)/studio/page.tsx", "components/advice/NarrationPanel.tsx"]);
+    expect(callers.sort()).toEqual(["app/(session)/coach/page.tsx", "app/(session)/studio/page.tsx", "components/advice/NarrationPanel.tsx", "components/studio/TimingPanel.tsx"]);
     for (const f of all) for (const e of effects(readFileSync(f, "utf8"))) expect(e).not.toMatch(LIVE_AI);
     for (const f of callers) for (const e of effects(readFileSync(f, "utf8"))) expect(e).not.toContain("fetch(");
   });

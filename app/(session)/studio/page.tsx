@@ -54,6 +54,16 @@ import {
 } from "@/lib/studio/language";
 import { graphLabels } from "@/lib/studio/graphLabels";
 import { missingJapanese, usesPlaceholders } from "@/lib/studio/pending";
+import {
+  DurationLevelPicker,
+  TimingPanel,
+} from "@/components/studio/TimingPanel";
+import {
+  DEFAULT_DURATION,
+  slideTargets,
+  wordCount,
+  type Duration,
+} from "@/lib/studio/duration";
 
 const inputClass =
   "w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300";
@@ -67,12 +77,15 @@ export default function StudioPage() {
   const [showNarration, setShowNarration] = useState(true);
   const [presenting, setPresenting] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
+  // Chosen before the slides are built (the deck keeps them afterwards).
+  const [duration, setDuration] = useState<Duration>(DEFAULT_DURATION);
+  const [level, setLevel] = useState<Level>("B1");
 
   // The newest deck, for answers that arrive after the student kept editing.
   const latest = useRef(deck);
   latest.current = deck;
 
-  const build = useCallback(() => {
+  const build = useCallback((d: Duration, l: Level) => {
     if (!dataset || !advice) return;
     setPresentation(
       carryLang(
@@ -84,6 +97,8 @@ export default function StudioPage() {
           narrations: s.narrations,
           chosenComparisons: s.chosenComparisons,
           comparisonDisplays: s.comparisonDisplays,
+          duration: d,
+          level: l,
         }),
       ),
     );
@@ -172,12 +187,26 @@ export default function StudioPage() {
               narration if you wrote one. Every comparison you chose for the AI
               gets a slide too.
             </p>
+            <p className="text-sm text-gray-700">
+              First choose how long your presentation is and the English level
+              of your narration. The length decides how many findings get a
+              slide (the most meaningful ones first: the comparisons you chose
+              and the findings you wrote narration for).
+            </p>
+            <DurationLevelPicker
+              duration={duration}
+              level={level}
+              onDuration={setDuration}
+              onLevel={setLevel}
+            />
             <p className="text-sm text-gray-500">
-              This does not use the AI. You can change everything afterwards.
+              Building the slides does not use the AI. Afterwards, “Generate
+              narration” can write the narration for your length and level. You
+              can change everything.
             </p>
             <button
               type="button"
-              onClick={build}
+              onClick={() => build(duration, level)}
               className="bg-blue-600 text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-blue-700"
             >
               Build my slides
@@ -305,7 +334,12 @@ export default function StudioPage() {
                     <button
                       type="button"
                       className={`${smallBtn} text-red-700 border-red-200`}
-                      onClick={build}
+                      onClick={() =>
+                        build(
+                          deck.plan?.duration ?? DEFAULT_DURATION,
+                          deck.plan?.level ?? validLevel(deck.level),
+                        )
+                      }
                     >
                       Yes, rebuild
                     </button>
@@ -379,6 +413,12 @@ export default function StudioPage() {
               </div>
             )}
 
+            <TimingPanel
+              deck={deck}
+              latest={latest}
+              onChange={update}
+              onRebuild={build}
+            />
             <SlideEditor
               key={slide.id}
               deck={deck}
@@ -640,6 +680,13 @@ function SlideEditor({
             : lang.narration === "ja"
               ? "English narration (the source for the Japanese)"
               : "English narration"}
+          {deck.plan && (
+            <span className="ml-2 font-normal text-gray-400" data-testid="slide-words">
+              {wordCount(slide.narration)} words · about{" "}
+              {slideTargets(deck.slides, deck.plan.duration)[index]} for{" "}
+              {deck.plan.duration} minutes
+            </span>
+          )}
         </span>
         <textarea
           className={inputClass}
